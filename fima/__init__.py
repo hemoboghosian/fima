@@ -36,3 +36,5 @@ from .WORLD_BANK import (get_world_bank_sources, get_world_bank_countries,
 from .codal_reports import (get_codal_report, get_codal_tables, get_codal_monthly_activity,
                             get_codal_financial_statements)
 from .codal import fetch_codal_report, get_codal_data, list_codal_report_types, search_codal_filings
+from .OECD import (get_oecd_datasets, get_oecd_indicators,
+                   get_oecd_countries, get_oecd_series)

@@ -15,6 +15,7 @@ include docs/codal.md
 include docs/imf.md
 include docs/damodaran.md
 include docs/world-bank.md
+include docs/oecd.md
 
 prune unreleased
 prune test

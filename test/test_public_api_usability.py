@@ -61,6 +61,7 @@ def substitute(monkeypatch, name, result):
 def test_published_imports_and_signatures_preserved_with_only_approved_additions():
     public = {n: v for n, v in vars(fima).items() if not n.startswith('_') and callable(v)}
     assert set(public) == set(BASELINE) | {
+        'get_oecd_datasets', 'get_oecd_indicators', 'get_oecd_countries', 'get_oecd_series',
         'calculate_contract_metrics', 'calculate_expiration_payoff', 'get_codal_report', 'get_codal_tables',
         'get_codal_monthly_activity', 'get_codal_financial_statements',
         'get_damodaran_datasets', 'get_damodaran_data',
