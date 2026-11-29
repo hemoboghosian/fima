@@ -141,3 +141,13 @@ premiums can return zero model volatility; exact upper-bound premiums require
 infinite volatility and remain missing. Unverified/invalid estimates return
 None (NaN in watch/chain tables), not a numerical search ceiling. See
 [IV bounds, residual precision and numerical limits](options.md#iv-validation).
+
+OECD's seven curated USA/CAN profiles preserve monthly `Period` strings
+(`YYYY-MM`), exact COICOP1999/COICOP2018 identities, source values/status and
+2015 index bases. CPI `UnitMultiplier` remains nullable `Int64`/pd.NA when the
+source omits it; independently corroborated native scales are not inferred
+exponents. USA IRLT retains source multiplier 0: 4.06 means 4.06% per annum, a
+monthly average ten-year Treasury yield. SDMX identifiers remain values in
+PascalCase metadata records. Source null rows differ from omitted months;
+`Delivery=NotIndependentlyCounted` and `History=ObservedCoverageOnly` disclose
+uncounted delivery and limited history evidence. See the [OECD guide](oecd.md).

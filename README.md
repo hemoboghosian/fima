@@ -61,6 +61,7 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 | Options | [زنجیره، قراردادها، تاریخچه، قیمت‌گذاری و Greeks](https://github.com/hemoboghosian/fima/blob/master/docs/options.md) |
 | IFB | [اوراق بدهی، بازده، شاخص‌ها، تأمین مالی و ارزش بازار فرابورس](https://github.com/hemoboghosian/fima/blob/master/docs/ifb.md) |
 | IME | [معاملات فیزیکی، صادراتی، آتی، اختیار، گواهی سپرده و سلف](https://github.com/hemoboghosian/fima/blob/master/docs/ime.md) |
+| OECD | [هفت سری ماهانهٔ منتخب آمریکا و کانادا: CPI، تورم و بازده خزانه‌داری ده‌ساله](https://github.com/hemoboghosian/fima/blob/master/docs/oecd.md)؛ طبقه‌بندی‌های CPI جدا و ضریب منبع CPI نامعلوم است |
 | CBI | [نرخ‌های سیاستی، تورم و دو مجموعهٔ مستقل نرخ ارز](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md) |
 | KILID | [محدوده‌ها و میانهٔ قیمت پیشنهادی آگهی آپارتمان](https://github.com/hemoboghosian/fima/blob/master/docs/kilid.md)؛ قیمت آگهی با معاملهٔ قطعی تفاوت دارد |
 | کدال | [دریافت گزارش و صورت‌های مالی با نام فارسی](https://github.com/hemoboghosian/fima/blob/master/docs/codal.md) |

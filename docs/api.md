@@ -224,3 +224,16 @@ See the [World Bank guide](world-bank.md) for typed signatures, schemas, example
 پارامترهای قدیمی با پیشوند `_` برای سازگاری در امضا باقی مانده‌اند؛ راهنمای هر تابع نقش آن‌ها را توضیح می‌دهد. در `Funds` فقط شش تابع عمومی در `dir()` و import با `*` نمایش داده می‌شوند، ولی دسترسی صریح به کمک‌تابع‌ها همچنان ممکن است. نام‌های `PIKAD_URL_PREFIXES` و `NIKA_MANUAL_CONFIGS` قرارداد تنظیمات عمومی نیستند.
 
 `ticker_info` مربوط به اختیار و `get_ticker_info` مربوط به ابزار تأمین مالی IFB است. دیکشنری جزئیات صندوق TSETMC، tuple تاریخچهٔ اختیار، Series مربوط به Greeks و خروجی scalar تحلیل عمداً شکل یکسانی ندارند. نام‌ها و معنی کلیدهای ساختاریافته در [قرارداد داده‌ها](data-conventions.md) و [مهاجرت](data-migration.md) آمده است.
+
+## `fima.OECD`
+
+| API | Description |
+| --- | --- |
+| `get_oecd_datasets()` | List three curated monthly OECD datasets offline. |
+| `get_oecd_indicators(dataset=None, search=None)` | Discover seven exact USA/CAN indicator IDs, definitions and native units. |
+| `get_oecd_countries(indicator, *, include_aggregates=False, search=None)` | Discover the single admitted country for an indicator; no aggregates currently. |
+| `get_oecd_series(indicator, countries, start_period, end_period)` | Retrieve bounded monthly source observations with the 14-column schema and provenance. |
+
+See the [OECD guide](oecd.md) for typed signatures, all seven admitted pairs,
+unknown CPI multipliers, distinct classifications, contributor rights, metadata,
+coverage limitations and direct-connection/rate-limit requirements.
