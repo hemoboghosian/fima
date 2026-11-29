@@ -175,7 +175,14 @@ USA evidence windows are 2024-01..03; Canada 2026-01..03. Country availability
 is `ObservedInVerifiedWindow`; these are **not historical endpoints or a
 three-month retrieval limit**. Other valid windows may be requested but have
 no promised availability, continuous history or unchanged definitions. Fresh
-structure/source metadata must still match reviewed financial meanings.
+structure/source metadata must still match reviewed financial meanings. The
+structure fingerprint covers pinned identifiers, dimension order, concept and
+codelist references, measure types and attribute relationships. Display labels,
+translations and incidental ordering are excluded; returned labels are retained.
+Reference CSV is validated for the requested profile, allowing broad `~` or
+matching exact attachments and preserving all raw text. It is not compared with
+a single dataset-wide reference hash. Source-institution and USA yield-definition
+checks retain the reviewed financial anchors while accepting editorial changes.
 
 Successful data uses `Transport='Validated'`, `Scope='Validated'`,
 `Delivery='NotIndependentlyCounted'`, `ProviderObservations=None`,
@@ -221,8 +228,8 @@ outputs name the product and actual reference periods, for example:
 > This does not constitute an endorsement by Statistics Canada of this product.
 
 OECD warns Canadian data may differ from official CPI due to aggregation and
-rounding. A changed contributor/restriction/financial-definition statement
-requires review and raises an error. See `Provenance.Rights` and the scoped
+rounding. A changed source institution, yield maturity/averaging basis or unreviewed
+rights notice requires review and raises an error. See `Provenance.Rights` and the scoped
 reference records. No blanket CC BY/MIT data licence is claimed.
 
 ## Connection and errors

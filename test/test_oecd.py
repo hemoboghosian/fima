@@ -359,7 +359,7 @@ def test_split_series_duplicate_and_scoped_conflicts(monkeypatch):
         o.get_oecd_series(*sample(indicator))
 
 
-@pytest.mark.parametrize('mutation', ['truncated', 'entities', 'wrong_dsd', 'codelist_label', 'attachment', 'reference', 'reference_scope'])
+@pytest.mark.parametrize('mutation', ['truncated', 'entities', 'wrong_dsd', 'codelist_reference', 'attachment', 'reference', 'reference_scope'])
 def test_structure_reference_failures(monkeypatch, mutation):
     def modify(payloads):
         if mutation == 'truncated': payloads[0] = payloads[0][:-15]
@@ -369,9 +369,8 @@ def test_structure_reference_failures(monkeypatch, mutation):
         else:
             root = E.fromstring(payloads[0])
             if mutation == 'wrong_dsd': root.find('.//s:DataStructures/s:DataStructure', o._NS).set('version', '4.1')
-            elif mutation == 'codelist_label':
-                cl = next(c for c in root.findall('.//s:Codelist', o._NS) if any(n.get('id') == 'IRLT' for n in c))
-                next(c for c in cl if c.get('id') == 'IRLT').find('c:Name', o._NS).text = 'Five-year yield'
+            elif mutation == 'codelist_reference':
+                root.find('.//s:Dimension/s:LocalRepresentation/s:Enumeration/Ref', o._NS).set('version', '99.0')
             else: root.find('.//s:Attribute/s:AttributeRelationship', o._NS).clear()
             payloads[0] = E.tostring(root)
         return payloads
@@ -617,3 +616,86 @@ def test_discovery_request_records_resolved_dataset():
     frame = o.get_oecd_indicators('consumer_prices_coicop2018')
     assert frame.attrs['Request']['Resolved']['Dataset'] == 'consumer_prices_coicop2018'
     assert frame.attrs['Request']['Resolved']['Datasets'] == ['consumer_prices_coicop2018']
+
+
+@pytest.mark.parametrize('indicator', list(EXPECTED))
+def test_reference_accepts_profile_specific_attachments(monkeypatch, indicator):
+    import csv
+    from io import StringIO
+    profile = o._REGISTRY[indicator]
+    dims = o._RATE_DIMS if profile['Classification'] is None else o._CPI_DIMS
+    fixed = dict(zip(dims[:-1], [profile['Country'], *profile['Key'].split('.')]))
+    def modify(payloads):
+        reader = csv.DictReader(StringIO(payloads[1].decode('utf-8-sig')))
+        rows = list(reader)
+        for row in rows:
+            # Keep general dataset notes broad; narrow the country's source notes.
+            if row['REF_AREA'] == profile['Country']:
+                for key, value in fixed.items():
+                    row[key] = value
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        writer.writerows(reversed(rows))
+        payloads[1] = output.getvalue().encode()
+        return payloads
+    install(monkeypatch, indicator, modify=modify)
+    frame = o.get_oecd_series(*sample(indicator))
+    assert frame.Value.tolist() == EXPECTED[indicator]
+    assert all(next(a['Code'] for a in r['Attachment'] if a['Dimension'] == 'UNIT_MEASURE') == profile['Unit']
+               for r in frame.attrs['SeriesMetadata'][0]['ReferenceMetadata']
+               if any(a['Dimension'] == 'REF_AREA' and a['Code'] == profile['Country'] for a in r['Attachment']))
+
+
+def test_structure_accepts_display_only_changes():
+    root = E.fromstring((FIXTURES / 'financial_market-structure.xml').read_bytes())
+    for name in root.findall('.//c:Name', o._NS):
+        name.text = 'Updated display label'
+    attrs = root.find('.//s:AttributeList', o._NS)
+    attrs[:] = list(reversed(attrs))
+    identity, relationships, labels = o._structure(E.tostring(root), 'financial_market')
+    assert labels['MEASURE']['IRLT'] == 'Updated display label'
+    assert identity['DataStructure'] == 'DSD_STES'
+
+
+@pytest.mark.parametrize('indicator', list(EXPECTED))
+def test_reference_keeps_editorial_updates_without_snapshot_matching(monkeypatch, indicator):
+    import csv
+    from io import StringIO
+    def modify(payloads):
+        reader = csv.DictReader(StringIO(payloads[1].decode('utf-8-sig')))
+        rows = list(reader)
+        for row in rows:
+            if row['REF_AREA'] == '~':
+                row['STAT_CONC_DEF'] = 'Updated explanatory text and translations; statistical selection unchanged.'
+            if row['REF_AREA'] == o._REGISTRY[indicator]['Country']:
+                if 'coicop' in indicator:
+                    row['DATA_COMP'] = 'OECD publishes the selected index or percentage change; editorial update.'
+                else:
+                    row['DATA_COMP'] = 'en:"Ten-year Treasury yield; mean of daily rates for each month.",fr:"Traduction actualisee."'
+                    row['STAT_CONC_DEF'] = 'Ten-year government yield, updated wording.'
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=list(reversed(reader.fieldnames)))
+        writer.writeheader()
+        writer.writerows(rows)
+        payloads[1] = output.getvalue().encode()
+        return payloads
+    install(monkeypatch, indicator, modify=modify)
+    frame = o.get_oecd_series(*sample(indicator))
+    assert frame.Value.tolist() == EXPECTED[indicator]
+    assert any('editorial update' in r['Text'] or 'mean of daily' in r['Text']
+               for r in frame.attrs['SeriesMetadata'][0]['ReferenceMetadata'])
+
+
+@pytest.mark.parametrize('case', ['source', 'maturity', 'period_basis', 'unit_scope', 'classification', 'rights'])
+def test_reference_still_rejects_material_changes(monkeypatch, case):
+    def modify(payloads):
+        if case == 'source': payloads[1] = payloads[1].replace(b'Federal Reserve Board', b'Unreviewed vendor')
+        elif case == 'maturity': payloads[1] = payloads[1].replace(b'10 years', b'5 years')
+        elif case == 'period_basis': payloads[1] = payloads[1].replace(b'Monthly data are averages of daily rates', b'Monthly data are end of month rates')
+        elif case == 'unit_scope': payloads[1] = payloads[1].replace(b',PA,', b',PC,')
+        elif case == 'classification': payloads[1] = payloads[1].replace(b'DSD_STES@DF_FINMARK', b'DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL')
+        else: payloads[1] = payloads[1].replace(b'Monthly average of daily data unless specified.', b'Redistribution prohibited.')
+        return payloads
+    install(monkeypatch, modify=modify)
+    with pytest.raises(RuntimeError): o.get_oecd_series(*sample())

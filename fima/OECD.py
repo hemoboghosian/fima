@@ -8,6 +8,7 @@ from copy import deepcopy
 import csv
 from datetime import datetime, timezone
 from hashlib import sha256
+from html import unescape
 from io import StringIO
 import json
 import math
@@ -254,7 +255,11 @@ def _one(node, path):
 
 
 def _canonical(node):
-    return [node.tag, sorted(node.attrib.items()), (node.text or '').strip(), [_canonical(c) for c in node]]
+    # Labels, translations and annotations do not define SDMX coordinates.
+    children = [_canonical(c) for c in node
+                if c.tag not in {'{' + _NS['c'] + '}' + n for n in ['Name', 'Description', 'Annotations']}]
+    return [node.tag, sorted(node.attrib.items()), (node.text or '').strip(),
+            sorted(children, key=lambda c: json.dumps(c, sort_keys=True))]
 
 
 def _digest(value):
@@ -291,13 +296,14 @@ def _structure(body, dataset):
         _require(len(codes) == len(code_nodes) and None not in codes, 'missing/duplicate codelist code identity')
         wanted = selected.get(node.get('id'), set(codes))
         _require(wanted <= codes.keys(), 'missing admitted codelist codes')
-        code_lists.append([dict(coded.attrib), [_canonical(codes[c]) for c in sorted(wanted)]])
+        if node.get('id') in selected:
+            code_lists.append([dict(coded.attrib), sorted(wanted)])
         labels[node.get('id')] = {c: next((n.text for n in codes[c].findall('c:Name', _NS) if n.get(_LANG) == 'en'), None) for c in wanted}
         domains[node.get('id')] = set(codes)
-    semantic = {'Dimensions': [_canonical(n) for n in dims], 'Attributes': [_canonical(n) for n in attrs],
+    semantic = {'Dimensions': [_canonical(n) for n in dims], 'Attributes': [_canonical(n) for n in sorted(attrs, key=lambda a: a.get('id', ''))],
                 'Measure': _canonical(_one(dsd, './/s:MeasureList')), 'Codes': code_lists}
     fingerprint = _digest(semantic)
-    _require(fingerprint == _REVIEWED[dataset]['StructureFingerprint'], 'reviewed structure/code meanings changed; review required')
+    _require(fingerprint == _REVIEWED[dataset]['StructureFingerprint'], 'reviewed structural identifiers/relationships changed; review required')
     annotations = [a.findtext('c:AnnotationText', namespaces=_NS) for a in flow.findall('c:Annotations/c:Annotation', _NS)
                    if a.findtext('c:AnnotationType', namespaces=_NS) == 'NonProductionDataflow']
     _require(annotations == ['true'], 'NonProductionDataflow annotation changed; review required')
@@ -334,7 +340,7 @@ def _reference(body, profile, url, retrieved):
         _require(headers and len(headers) == len(set(headers)) and set(dims + ['STRUCTURE', 'STRUCTURE_ID', 'ACTION']) <= set(headers),
                  'invalid reference CSV columns')
         fixed = dict(zip(dims[:-1], [profile['Country'], *profile['Key'].split('.')]))
-        records, reviewed = [], []
+        records = []
         for count, row in enumerate(reader, 1):
             _require(count <= _MAX_ROWS and None not in row and all(v is not None for v in row.values()), 'malformed/excessive reference rows')
             _require(row['STRUCTURE'] == 'DATAFLOW' and row['STRUCTURE_ID'] == _flow_id(profile['Dataset']) and row['ACTION'] == 'I', 'reference dataflow/action mismatch')
@@ -344,11 +350,49 @@ def _reference(body, profile, url, retrieved):
                 if field not in dims and field.isupper() and field not in {'STRUCTURE', 'STRUCTURE_ID', 'STRUCTURE_NAME', 'ACTION'} and text:
                     records.append({'Field': field, 'Text': text, 'Language': None, 'Attachment': attachment,
                                     'SourceURL': url, 'RetrievedAt': retrieved})
-                    if field not in {'CONTACT', 'DATE_LAST_UPDATE'}:
-                        reviewed.append([field, text, attachment])
+
         _require(records, 'empty reference metadata response')
-        _require(_digest(reviewed) == _REVIEWED[profile['Dataset']]['ReferenceFingerprint'],
-                 'source definitions/rights/reference scopes changed; review required')
+        # Reference responses are selection-specific. Validate applicable source
+        # evidence rather than hashing an index/YoY snapshot for every variant.
+        country_records = [r for r in records if any(a['Dimension'] == 'REF_AREA' and
+                           a['Code'] == profile['Country'] for a in r['Attachment'])]
+        _require(country_records, 'missing country-specific source evidence')
+
+        def words(text):
+            english = re.search(r'(?:^|,)en:"(.*?)(?=",[a-z]{2}:|"$)', text, re.S)
+            text = english.group(1) if english else text
+            return re.sub(r'[^a-z0-9]+', ' ', re.sub(r'<[^>]*>', ' ', unescape(text)).casefold()).strip()
+
+        # Preserve every raw record, including harmless prose/translation updates.
+        # Unreviewed rights notices still require review before returning data.
+        for record in records:
+            _require(not re.search(r'\b(?:copyright|licen[cs]e|redistribut\w*|prohibit\w*|confidential\w*|permission|commercial use)\b',
+                                   words(record['Text'])), 'unreviewed source rights/restriction notice; review required')
+        source_pattern = (r'\bfederal reserve board\b|\bboard of governors\b.*\bfederal reserve\b'
+                          if profile['Classification'] is None else
+                          r'\bbureau of labor statistics\b|\bbls\b' if profile['Country'] == 'USA' else
+                          r'\bstatistics canada\b|\bstatcan\b')
+        sources = [r for r in country_records if r['Field'] == 'DISS_ORG']
+        _require(profile['Country'] == 'CAN' or sources, 'missing reviewed source institution')
+        for record in sources:
+            _require(re.search(source_pattern, words(record['Text'])), 'source institution changed; review required')
+        if profile['Classification'] is None:
+            definitions = [r for r in country_records if r['Field'] in {'DATA_COMP', 'STAT_CONC_DEF'}]
+            _require(any(r['Field'] == 'DATA_COMP' for r in definitions), 'missing USA yield compilation definition')
+            for record in definitions:
+                text = words(record['Text'])
+                _require(re.search(r'\b(?:10|ten) years?\b', text), 'USA yield maturity changed; expected ten years')
+                if record['Field'] == 'DATA_COMP':
+                    _require(all(re.search(pattern, text) for pattern in
+                                 [r'\bmonth(?:ly)?\b', r'\b(?:averag\w*|mean)\b', r'\bdaily\b']),
+                             'USA yield period basis changed; expected monthly averages of daily yields')
+        elif profile['Country'] == 'USA':
+            for record in country_records:
+                if record['Field'] == 'DATA_SOURCE':
+                    text = words(record['Text'])
+                    _require('all items' in text and ('urban' in text or 'cpi u' in text) and
+                             (re.search(r'\b(?:not|non) seasonally adjusted\b', text) or 'unadjusted' in text),
+                             'USA CPI source basket/adjustment changed; review required')
         return records
     except (UnicodeError, csv.Error) as exc:
         raise RuntimeError('OECD: malformed/truncated reference CSV') from exc
@@ -645,8 +689,7 @@ def get_oecd_series(indicator: str, countries: str | list[str] | tuple[str, ...]
 
 # Reviewed semantic fingerprints and source evidence from Stage 1C (2026-11-29).
 # Bundled evidence dates are never presented as fresh catalogue retrievals.
-_REVIEWED = {'consumer_prices_coicop1999': {'StructureFingerprint': '5ffb7cb9a8bc61ad31dd076019e5ed0d1fefac5617c08524d69f982f460f8af4',
-                                'ReferenceFingerprint': '11aadf45741d10b8f59845e1177596718459576ec28de2cf266120c96ba1bef6',
+_REVIEWED = {'consumer_prices_coicop1999': {'StructureFingerprint': 'd34bcede054d7b3e4435e659bfbe27ae23d1b3881ed116424b764627aa569348',
                                 'SourceUpdateTimestamp': '2026-11-26T04:52:23Z',
                                 'ScaleEvidenceURLs': ['https://www.oecd.org/en/data/insights/data-explainers/2024/07/consumer-price-indices-frequently-asked-questions-faqs.html',
                                                       'https://www.bls.gov/regions/northeast/data/consumerpriceindex_us_table.htm',
@@ -967,8 +1010,7 @@ _REVIEWED = {'consumer_prices_coicop1999': {'StructureFingerprint': '5ffb7cb9a8b
                                                        'RetrievedAt': '2026-11-29T07:25:48.423026+00:00'}],
                                 'ObservationURL': 'https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0/USA.M.N.CPI.IX+PA+PC._T.N._Z+GY+G1?startPeriod=2024-01&endPeriod=2024-03&format=genericdata',
                                 'RetrievedAt': '2026-11-29T08:00:43.382684+00:00'},
- 'consumer_prices_coicop2018': {'StructureFingerprint': 'd52201c6adcdd6be536ae2bd3048bde79b57d64bf44e207d19b7e270390fe2b1',
-                                'ReferenceFingerprint': '4a25adad58385d59cbc8b3d07be5a53611d085693f4b649a6e85c8e4365bf2cd',
+ 'consumer_prices_coicop2018': {'StructureFingerprint': '0767346de47bbf69adbd650a27dd1b5c4a92263865975ed933a2b01d27b4af5e',
                                 'SourceUpdateTimestamp': '2026-11-27T04:53:23Z',
                                 'ScaleEvidenceURLs': ['https://www.oecd.org/en/data/insights/data-explainers/2024/07/consumer-price-indices-frequently-asked-questions-faqs.html',
                                                       'https://www.oecd.org/content/dam/oecd/en/data/methods/CPI-G20-methodology.pdf',
@@ -1070,8 +1112,7 @@ _REVIEWED = {'consumer_prices_coicop1999': {'StructureFingerprint': '5ffb7cb9a8b
                                                        'RetrievedAt': '2026-11-29T07:26:58.136276+00:00'}],
                                 'ObservationURL': 'https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,1.0/CAN.M.N.CPI.IX+PA+PC._T.N._Z+GY+G1?startPeriod=2026-01&endPeriod=2026-03&format=genericdata',
                                 'RetrievedAt': '2026-11-29T08:01:08.487739+00:00'},
- 'financial_market': {'StructureFingerprint': '0f7fa70fc201d8adccccc33010f70cff7e20e4777a586b8346818467f36bc37f',
-                      'ReferenceFingerprint': '4954066e0de94c9db27dd42b5876d37a38fa151a2c22908e31a11b2f0fe6d4ab',
+ 'financial_market': {'StructureFingerprint': 'a2d4654c2e3e2c5d265e7e32dc643811937a0c362946a65b89b64e4b5639cfa7',
                       'SourceUpdateTimestamp': '2026-11-26T23:47:38Z',
                       'ScaleEvidenceURLs': ['https://www.federalreserve.gov/publications/April-2024-financial-stability-report-accessibility-tables.htm'],
                       'ReferenceMetadata': [{'Field': 'DATA_COMP',
