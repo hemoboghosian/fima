@@ -286,7 +286,9 @@ def _structure(body, dataset):
         matches = [cl for cl in root.findall('.//s:Codelist', _NS)
                    if all(cl.get(k) == coded.get(k) for k in ['id', 'agencyID', 'version'])]
         _require(len(matches) == 1, 'missing/ambiguous referenced codelist')
-        codes = {c.get('id'): c for c in matches[0].findall('s:Code', _NS)}
+        code_nodes = matches[0].findall('s:Code', _NS)
+        codes = {c.get('id'): c for c in code_nodes}
+        _require(len(codes) == len(code_nodes) and None not in codes, 'missing/duplicate codelist code identity')
         wanted = selected.get(node.get('id'), set(codes))
         _require(wanted <= codes.keys(), 'missing admitted codelist codes')
         code_lists.append([dict(coded.attrib), [_canonical(codes[c]) for c in sorted(wanted)]])

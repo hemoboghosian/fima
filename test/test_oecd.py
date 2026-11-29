@@ -591,3 +591,11 @@ def test_optional_yield_status_absence_is_not_fabricated(monkeypatch):
 def test_utf16_xml_entities_are_rejected():
     with pytest.raises(RuntimeError, match='UTF-8'):
         o._xml('<!DOCTYPE x [<!ENTITY x "value">]><x>&x;</x>'.encode('utf-16'), 'GenericData')
+
+
+def test_duplicate_codelist_identity_is_rejected():
+    root = E.fromstring((FIXTURES / 'financial_market-structure.xml').read_bytes())
+    cl = next(c for c in root.findall('.//s:Codelist', o._NS) if any(n.get('id') == 'IRLT' for n in c))
+    cl.append(deepcopy(next(c for c in cl if c.get('id') == 'IRLT')))
+    with pytest.raises(RuntimeError, match='duplicate codelist'):
+        o._structure(E.tostring(root), 'financial_market')
