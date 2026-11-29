@@ -599,3 +599,21 @@ def test_duplicate_codelist_identity_is_rejected():
     cl.append(deepcopy(next(c for c in cl if c.get('id') == 'IRLT')))
     with pytest.raises(RuntimeError, match='duplicate codelist'):
         o._structure(E.tostring(root), 'financial_market')
+
+
+def test_nullable_cpi_multiplier_attribute_is_preserved(monkeypatch):
+    indicator = 'cpi_all_items_coicop1999'
+    root = data(indicator)
+    attrs = E.SubElement(root.find('m:DataSet', o._NS), '{' + o._NS['g'] + '}Attributes')
+    E.SubElement(attrs, '{' + o._NS['g'] + '}Value', {'id': 'UNIT_MULT'})
+    install(monkeypatch, indicator, root)
+    frame = o.get_oecd_series(*sample(indicator))
+    assert frame.UnitMultiplier.isna().all()
+    raw = next(r for r in frame.attrs['SeriesMetadata'][0]['Attributes'] if r['Attribute'] == 'UNIT_MULT')
+    assert raw['Code'] is None and raw['AttachmentLevel'] == 'Dataset'
+
+
+def test_discovery_request_records_resolved_dataset():
+    frame = o.get_oecd_indicators('consumer_prices_coicop2018')
+    assert frame.attrs['Request']['Resolved']['Dataset'] == 'consumer_prices_coicop2018'
+    assert frame.attrs['Request']['Resolved']['Datasets'] == ['consumer_prices_coicop2018']

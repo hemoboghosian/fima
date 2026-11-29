@@ -423,7 +423,9 @@ def _observations(body, indicator, countries, grid, relationships):
             for level, attrs in layers:
                 for attribute, code in attrs.items():
                     rel = relationships[attribute]
-                    _require(rel['Domain'] is None or code in rel['Domain'], f'invalid {attribute} code')
+                    _require((code is None and not rel['Required']) or
+                             (code is not None and (rel['Domain'] is None or code in rel['Domain'])),
+                             f'invalid {attribute} code')
                     _require(attribute not in effective or effective[attribute] == code, f'contradictory {attribute} assignments')
                     effective[attribute] = code
                     coordinates = tuple((n, identity if n == 'OBS_VALUE' else key[n]) for n in rel['Dimensions'])
@@ -438,7 +440,7 @@ def _observations(body, indicator, countries, grid, relationships):
                         records.append(record)
                     elif period not in same['Periods'] and level != 'Dataset':
                         same['Periods'].append(period)
-            _require(all(not r['Required'] or k in effective for k, r in relationships.items()), 'missing mandatory SDMX attribute')
+            _require(all(not r['Required'] or effective.get(k) is not None for k, r in relationships.items()), 'missing mandatory SDMX attribute')
             _require(effective.get('DURABILITY') is None, 'new CPI durability assignment changes reviewed basket meaning; review required')
             multiplier = effective.get('UNIT_MULT')
             _require(multiplier in (None, '0') if profile['Classification'] else multiplier == '0', 'contradictory/unknown source multiplier')
@@ -549,7 +551,7 @@ def get_oecd_indicators(dataset: str | None = None, search: str | None = None) -
     indicators = [i for i, p in sorted(_REGISTRY.items()) if (dataset is None or p['Dataset'] == dataset)
                   and (term is None or any(term in str(v).casefold() for v in [i, p['IndicatorName'], p['Description'], p['Dataset'], p['Unit'], p['UnitName']]))]
     rows = [{'Indicator': i, 'Frequency': 'M', **{c: _REGISTRY[i][c] for c in _I if c not in {'Indicator', 'Frequency'}}} for i in indicators]
-    return _attrs(_frame(rows, _I), indicators, {'Requested': {'Dataset': dataset, 'Search': search}, 'Resolved': {'Indicators': indicators, 'Frequency': 'M'}})
+    return _attrs(_frame(rows, _I), indicators, {'Requested': {'Dataset': dataset, 'Search': search}, 'Resolved': {'Dataset': dataset, 'Datasets': sorted({_REGISTRY[i]['Dataset'] for i in indicators}), 'Indicators': indicators, 'Frequency': 'M'}})
 
 
 def get_oecd_countries(indicator: str, *, include_aggregates: bool = False, search: str | None = None) -> pd.DataFrame:
