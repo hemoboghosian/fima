@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.22.0
+
+### New in OECD
+
+- Use `get_oecd_datasets`, `get_oecd_indicators`, and `get_oecd_countries`
+  for offline discovery, and `get_oecd_series` for bounded monthly retrieval
+  from the official OECD SDMX API. All four functions are available from
+  `fima` and `fima.OECD`.
+- This experimental MVP supports only seven indicator-country pairs: USA
+  ten-year Treasury yields; USA National/all-items/unadjusted COICOP1999 CPI
+  index, year-on-year change and month-on-month change; and Canada's separate
+  National/all-items/unadjusted COICOP2018 CPI index and two change profiles.
+  Other countries, components, frequencies and OECD datasets are unsupported.
+- The 14-column series table preserves source values, observation statuses
+  and financial definitions. Treasury yields are monthly averages of daily
+  annualized yields: 4.06 means 4.06% per annum, with source multiplier zero.
+  CPI index levels use 2015=100; inflation changes are source supplied.
+  Missing CPI multipliers remain unknown, without rescaling or calculation.
+- Metadata retains provenance, source definitions and attribution requirements,
+  and distinguishes null values from omitted periods. Delivery is not
+  independently counted and observed windows do not establish complete
+  histories. Values and source definitions can revise; OECD and contributor
+  data rights are separate from fima's software licence. See the
+  [OECD guide](docs/oecd.md) for accepted IDs, schemas and required notices.
+- Retrieval requires a permitted direct, non-VPN/non-anonymized connection;
+  API availability can vary by network. Respect OECD's 60-downloads/hour
+  limit across shared-IP users and processes; fima limits each process to
+  30 requests/hour, including metadata and failures. Access restrictions and
+  rate limits stop retrieval without retries, redirects or alternate routes.
+  One controlled direct live run verified USA yields/CPI1999 for January-March
+  2024 and Canada CPI2018 for January-March 2026 on 2026-11-29, using nine
+  requests. This does not guarantee future availability or broader coverage.
+
 ## 0.21.0
 
 ### New in WORLD_BANK
