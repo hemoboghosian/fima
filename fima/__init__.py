@@ -38,3 +38,5 @@ from .codal_reports import (get_codal_report, get_codal_tables, get_codal_monthl
 from .codal import fetch_codal_report, get_codal_data, list_codal_report_types, search_codal_filings
 from .OECD import (get_oecd_datasets, get_oecd_indicators,
                    get_oecd_countries, get_oecd_series)
+from .Crypto import (get_crypto_coins, get_crypto_tickers,
+                     get_crypto_history, get_crypto_global)
