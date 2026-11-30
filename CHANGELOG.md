@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add `get_cbi_monetary_aggregates(start_period=None, end_period=None, *,
+  source_dir=None)` for validated local CBI XLS reports, inclusive Jalali
+  filtering, accounting/revision checks, gap metadata and source provenance.
+  No historical observations are bundled; online Excel updates remain unavailable.
+
 ## 0.23.0
 
 ### New module: Crypto

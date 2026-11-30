@@ -1,5 +1,6 @@
-"""Official Central Bank of Iran policy, inflation and currency-rate data."""
+"""Official Central Bank of Iran rates and locally sourced monetary stocks."""
 from typing import Literal as _Literal
+from pathlib import Path as _Path
 import datetime as _dt
 import re as _re
 import xml.etree.ElementTree as _ET
@@ -11,9 +12,54 @@ import requests as _requests
 from bs4 import BeautifulSoup as _BeautifulSoup
 
 from ._data import jalali_date as _jalali_date, number_series as _number_series
+from ._cbi_monetary import load as _load_monetary
 
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
-           "get_cbi_exchange_rates", "get_cbi_ets_rates"]
+           "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_monetary_aggregates"]
+
+
+def get_cbi_monetary_aggregates(
+    start_period: str | None = None,
+    end_period: str | None = None,
+    *,
+    source_dir: str | _Path | None = None,
+) -> _pd.DataFrame:
+    """Return validated CBI monetary stocks from user-supplied local XLS reports.
+
+    Parameters
+    ----------
+    start_period, end_period : str or None
+        Inclusive Jalali ASCII YYYY-MM bounds, independently optional. None
+        uses the corresponding available boundary. No absent months are filled.
+    source_dir : str, pathlib.Path or None, keyword-only
+        Directory of official BIFF8 .xls monetary reports (nonrecursive).
+        All .xls files and their overlapping observations are validated before
+        filtering. Online retrieval and a redistributable archive are not yet
+        available; omitting source_dir raises an actionable RuntimeError.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Sorted RangeIndex; JalaliMonth (pandas string), Liquidity, Money and
+        QuasiMoney (float64 period-end stocks in 10^12 IRR). Exact overlaps are
+        collapsed with all source vintages retained in attrs['Provenance'].
+        attrs also records units, requested/source/returned coverage,
+        MissingPeriods and CoverageComplete. Gaps include absent months inside
+        explicit bounds; sparse coverage is returned explicitly, never filled.
+        A valid filter matching no observations returns a typed empty table.
+
+    Raises
+    ------
+    ValueError
+        Invalid bounds, no XLS reports, unsupported/corrupt/ambiguous headers,
+        missing/malformed stocks, units, identity failures or unresolved
+        revisions (including component conflicts outside the filtered range).
+    OSError
+        Missing/unreadable source directory or file.
+    RuntimeError
+        source_dir is omitted: no working online source or cleared archive.
+    """
+    return _load_monetary(start_period, end_period, source_dir)
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"
 _TIMEOUT = (10, 30)

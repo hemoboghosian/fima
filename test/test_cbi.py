@@ -271,7 +271,7 @@ def test_public_api_signature_exports_and_import_without_network():
     exec('from fima.CBI import *', namespace)
     assert set(namespace) - {'__builtins__'} == {
         'get_cbi_policy_rates', 'get_cbi_inflation_rates',
-        'get_cbi_exchange_rates', 'get_cbi_ets_rates'}
+        'get_cbi_exchange_rates', 'get_cbi_ets_rates', 'get_cbi_monetary_aggregates'}
     subprocess.run([sys.executable, '-c', '''
 import requests
 def fail(*args, **kwargs):

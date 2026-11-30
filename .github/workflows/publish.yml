@@ -138,6 +138,9 @@ jobs:
           assert get_cbi_inflation_rates is direct_cbi_inflation_rates
           assert get_cbi_exchange_rates is direct_cbi_exchange_rates
           assert get_cbi_ets_rates is direct_cbi_ets_rates
+          from fima import get_cbi_monetary_aggregates
+          from fima.CBI import get_cbi_monetary_aggregates as direct_cbi_monetary
+          assert get_cbi_monetary_aggregates is direct_cbi_monetary
 
           installed_version = version("fima")
           expected_version = os.environ["RELEASE_TAG"].removeprefix("v")
