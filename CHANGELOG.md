@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.23.0
+
+### New module: Crypto
+
+- Add `get_crypto_coins()`, `get_crypto_tickers()`, `get_crypto_history()`,
+  and `get_crypto_global()`, available from both `fima` and `fima.Crypto`.
+  CoinPaprika's free, keyless API provides cryptocurrency discovery, current
+  aggregated USD market data, historical daily price, market capitalization
+  and trailing 24-hour traded value, and global cryptocurrency statistics.
+- Identify assets by exact CoinPaprika `CoinID`, since symbols are not unique.
+  Source timestamps are preserved in UTC, separately from retrieval time.
+  Nullable values remain missing; historical coverage metadata distinguishes
+  omitted dates from returned nulls, without filling or recalculating data.
+- Free historical requests are limited to the last 365 UTC dates including
+  today; availability varies by asset and provider limits. Daily historical
+  observations are not OHLCV candles, closing prices or calendar-day turnover.
+  Aggregated reference prices are not executable exchange-specific quotations.
+- Retain the linked "Powered by CoinPaprika" attribution. The provider's free
+  data plan is restricted to personal/non-commercial use; fima's MIT software
+  license does not grant commercial or redistribution rights to provider data.
+  See the [Crypto guide](docs/crypto.md) for schemas, financial definitions,
+  coverage limitations, error handling and provider terms.
+
 ## 0.22.0
 
 ### New in OECD
