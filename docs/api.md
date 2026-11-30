@@ -225,6 +225,19 @@ See the [World Bank guide](world-bank.md) for typed signatures, schemas, example
 
 `ticker_info` مربوط به اختیار و `get_ticker_info` مربوط به ابزار تأمین مالی IFB است. دیکشنری جزئیات صندوق TSETMC، tuple تاریخچهٔ اختیار، Series مربوط به Greeks و خروجی scalar تحلیل عمداً شکل یکسانی ندارند. نام‌ها و معنی کلیدهای ساختاریافته در [قرارداد داده‌ها](data-conventions.md) و [مهاجرت](data-migration.md) آمده است.
 
+## `fima.Crypto`
+
+| Function | Purpose |
+| --- | --- |
+| `get_crypto_coins(search=None, active_only=True)` | Search CoinPaprika's coin catalogue by name, symbol or exact ID. |
+| `get_crypto_tickers(coin_id=None)` | Free aggregated USD snapshots; source-omitted circulating supply stays unknown. |
+| `get_crypto_history(coin_id, start_date, end_date)` | Recent daily USD observations with inclusive UTC dates and explicit gap metadata. |
+| `get_crypto_global()` | CoinPaprika's aggregate capitalization, volume, Bitcoin dominance and active count. |
+
+See the [Crypto guide](crypto.md) for schemas, free limits and personal/non-commercial
+data rights. Powered by [CoinPaprika](https://coinpaprika.com); fima's MIT license
+does not override provider licensing. No API key or paid access is used.
+
 ## `fima.OECD`
 
 | API | Description |

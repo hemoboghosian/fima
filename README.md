@@ -67,6 +67,7 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 | کدال | [دریافت گزارش و صورت‌های مالی با نام فارسی](https://github.com/hemoboghosian/fima/blob/master/docs/codal.md) |
 | Damodaran | [صرف ریسک کشور، بتای صنعت و هزینه سرمایه](https://github.com/hemoboghosian/fima/blob/master/docs/damodaran.md) در نسخه‌های تأییدشده |
 | World Bank | [کشف شاخص‌ها و دریافت سری‌های سالانهٔ شاخص‌های توسعهٔ جهانی (WDI)](https://github.com/hemoboghosian/fima/blob/master/docs/world-bank.md) |
+| Crypto | [فهرست رمزارزها، قیمت و تاریخچهٔ روزانهٔ دلاری و آمار تجمیعی بازار](https://github.com/hemoboghosian/fima/blob/master/docs/crypto.md)؛ API رایگان و بدون کلید، فقط استفادهٔ شخصی/غیرتجاری — Powered by [CoinPaprika](https://coinpaprika.com) |
 | IMF | [کشف شاخص و دریافت سری‌های سالانهٔ منتخب WEO](https://github.com/hemoboghosian/fima/blob/master/docs/imf.md)؛ شامل برآورد و پیش‌بینی نیز می‌شود |
 | TSEInstitutions | [فهرست نهادهای مالی](https://github.com/hemoboghosian/fima/blob/master/docs/markets.md#financial-institution-directory) |
 

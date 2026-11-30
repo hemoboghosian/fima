@@ -16,6 +16,7 @@ include docs/imf.md
 include docs/damodaran.md
 include docs/world-bank.md
 include docs/oecd.md
+include docs/crypto.md
 
 prune unreleased
 prune test
