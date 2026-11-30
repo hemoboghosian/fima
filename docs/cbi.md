@@ -291,3 +291,141 @@ The existing HTTP-200 rejection detection is shared by all CBI APIs, including
 the known Persian rejection title. Only that specific condition may visibly skip
 live integration tests; ordinary schema, parsing and network failures remain
 failures. CBI availability and historical coverage remain provider-controlled.
+
+## Monetary aggregates: `get_cbi_monetary_aggregates()`
+
+```python
+from fima import get_cbi_monetary_aggregates
+
+df = get_cbi_monetary_aggregates(
+    start_period="1404-10",
+    end_period="1404-12",
+    source_dir=r"E:\Dev\cbi-monetary-samples",
+)
+print(df)
+print(df.attrs["MissingPeriods"])
+```
+
+The same function is available from `fima.CBI`. Its signature is
+`get_cbi_monetary_aggregates(start_period=None, end_period=None, *, source_dir=None)`.
+Supply a directory containing user-downloaded official CBI monetary `.xls`
+reports. Reading is nonrecursive and case-insensitive for the `.xls` suffix.
+Every XLS file must be a supported report; unrelated or malformed XLS files
+raise an error rather than being silently skipped. Other file types are ignored.
+The function uses the existing `xlrd` dependency and executes no macros or VBA.
+
+**Local reader: implemented. Online updates: unavailable. Packaged historical
+archive: not provided.** An ordinary HTTPS probe of the official
+[archive](https://www.cbi.ir/simplelist/LatestEconomicData_fa.aspx) on 2026-11-30
+returned an HTTP-200 `Request Rejected` page. No online update path is implemented.
+Omitting `source_dir` raises `RuntimeError` explaining how to supply local files;
+it makes no network request and does not return cached or partial fallback data.
+There is no dependency on the maintainer's personal sample directory.
+
+### Values and periods
+
+| Column | Dtype | Meaning |
+| --- | --- | --- |
+| `JalaliMonth` | pandas `string` | Jalali observation month, ASCII `YYYY-MM` |
+| `Liquidity` | `float64` | نقدینگی: money plus quasi-money |
+| `Money` | `float64` | پول: currency held by the public plus non-government demand deposits |
+| `QuasiMoney` | `float64` | شبه‌پول: non-demand savings, time investment and miscellaneous deposits |
+
+Financial values preserve **هزار میلیارد ریال = 10^12 IRR**, as period-end
+stocks. There is no rial/toman conversion. Monetary base is a separate measure
+and is not included. Demand deposits are validated against current accounts,
+net checks and other demand deposits; quasi-money and its detailed savings,
+short/long term and maturity breakdowns are validated where the supported tables
+provide them. These components are retained in provenance, not added as public
+DataFrame columns. Growth, contributions, ratios and percentage shares are never
+used to construct stocks.
+
+Both bounds are independently optional and inclusive; supply Jalali ASCII
+`YYYY-MM`, not daily dates. Reversed/malformed bounds raise `ValueError`.
+Reports are validated completely **before filtering**, including overlaps
+outside the requested range. Output sorts ascending, resets the index, collapses
+identical observations and retains every agreeing source vintage. A valid filter
+with no source observations returns a typed empty DataFrame with coverage metadata.
+
+The five locally validated reports contain **13 distinct periods**: year-ends
+1398-12 through 1404-12, plus 1402-10/11, 1403-10/11 and 1404-10/11. Only
+**three consecutive months in 1404, 1404-10 through 1404-12**, are established.
+The same three-month sequences are present as comparatives for 1402 and 1403.
+Year-end columns do not establish all intervening months. The example above
+returns three rows when those sample reports are present; the library ships
+none of these observations.
+
+### Validation, revisions and provenance
+
+Parsing uses internal headings, Persian/Arabic letter and digit normalization,
+merged stock groups, metric labels and year/month headers. It supports the two
+verified monthly/Esfand layouts, including older summary month-header zeros.
+Unknown or ambiguous layouts fail explicitly. File names alone never identify
+report dates. Stray cells elsewhere in a used range are not historical records.
+All required stocks must be finite numeric cells at the published one-decimal
+precision. Missing required stock/component values raise `ValueError`; blanks
+are not zero and no replacement observations are calculated.
+
+Accounting validation uses decimal arithmetic and tolerance
+`0.05 * (number_of_components + 1)` source units for independently rounded
+one-decimal stocks. Cross-sheet copies must agree exactly. Across reports,
+all 17 validated aggregate/component fields must agree exactly, even when the
+three headline aggregates match. An unresolved revision raises `ValueError`
+identifying the month, field, both files/report vintages, competing values and
+unit. The function never silently selects the newest vintage.
+
+DataFrame `attrs` contains:
+
+- `Currency="IRR"`, `Unit="TrillionRials"`, `Calendar="Jalali"`,
+  `Frequency="monthly"`, `StockTiming="PeriodEnd"`, `SourceMode="LocalExcel"`.
+- `RequestedStart`/`RequestedEnd`: supplied bounds, including `None`.
+  `SourceCoverageStart`/`SourceCoverageEnd`: extrema of all validated sources.
+  `CoverageStart`/`CoverageEnd`: returned extrema, or `None` for empty output.
+- `MissingPeriods`: all absent months within supplied bounds, or the source
+  boundary for an omitted bound. Missing months remain absent from the table.
+  `CoverageComplete` is true only for nonempty output with no such gaps; it says
+  nothing about coverage outside those bounds. A single bound beyond available
+  data can produce an empty range and `CoverageComplete=False`.
+- `Provenance`: one record per returned `JalaliMonth`, containing every matching
+  `Sources` record. Each source records `ReportPeriod`, `SourceFile`, `FileName`,
+  `SourceSheet`, metric-to-cell `SourceCells`, `SHA256`, `Unit`, UTC `IngestedAt`,
+  `Values` (the 17 validated stocks) and `Notes` (source sheet/cell/text).
+  `SourceURL` and `PublicationDate` remain `None` because they were not independently
+  verified from these local files. `Status="Unspecified"` refers to the three
+  aggregates; a provisional monetary-base note does not assign them that status.
+
+Observation month, report reference month, ingestion timestamp and publication
+date have different meanings. Original classification/revaluation footnotes are
+preserved, including the differing retrospective base-classification boundaries
+and the Ayandeh Bank reclassification beginning 1404-10. Matching aggregate
+values are not evidence that unrelated balance-sheet components were unrevised.
+Attrs are ordinary pandas metadata: retain them explicitly when exporting or
+performing operations that may discard metadata.
+
+Directory/file access failures raise `OSError` subclasses; no XLS reports,
+corrupt content, failed units/headers/identities and unresolved revisions raise
+`ValueError` with source context. No input file is modified.
+
+### Historical backfill and incremental updates
+
+CBI redistribution rights for a historical dataset have **not been verified**.
+Neither original XLS/PDF files nor extracted historical observations are bundled
+in the wheel or sdist. Committed tests use fabricated workbook data only.
+
+A future one-time backfill should keep official documents in a separate local
+research archive, identified by immutable hashes and report/publication metadata.
+Use deterministic digital-text/table extraction where reliable; manually verify
+ambiguous or scanned PDF tables. Preserve page/table/cell references, units,
+definitions, provisional labels and every source vintage. Validate identities
+before producing a normalized dataset; flag conflicts for explicit review.
+Version any approved dataset/manifest separately and verify redistribution terms
+before bundling or publishing it. No PDF/OCR dependency or backfill is implemented.
+
+Future incremental updates require ordinary permitted HTTPS discovery of actual
+official report links and genuine Excel downloads. A separate update step can
+track known report periods/hashes, avoid unchanged downloads, stage new files,
+validate all overlaps, and retain immutable old vintages. Conflicts must fail
+before accepting an update. This local-directory input provides that ingestion
+boundary without adding a database/cache framework. Online discovery, download
+state and historical archive loading remain future work; no restriction bypass
+or silent overwrite is supported.
