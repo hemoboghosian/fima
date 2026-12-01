@@ -5,6 +5,7 @@ import jdatetime as jd
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+from warnings import warn as _warn
 from ._data import boolean_series, identifier_series, jalali_date, gregorian_series, number_series, text_or_na
 
 
@@ -225,31 +226,25 @@ def _get_thread_ime_session(pool_size: int, max_retries: int) -> requests.Sessio
     return session
 
 
+_IME_PHYSICAL_COLUMNS = {
+    'GoodsName': 'GoodsName', 'Symbol': 'Symbol', 'ProducerName': 'ProducerName',
+    'ContractType': 'ContractType', 'MinPrice': 'LowPrice', 'Price': 'ClosingPrice', 'MaxPrice': 'HighPrice',
+    'arze': 'SupplyVolume', 'ArzeBasePrice': 'SupplyBasePrice', 'arzeMinPrice': 'SupplyMinPrice',
+    'taghaza': 'Demand', 'taghazaMaxPrice': 'DemandMaxPrice', 'Quantity': 'TradeVolume',
+    'TotalPrice': 'TradeValue', 'date': 'JalaliDate', 'DeliveryDate': 'DeliveryJalaliDate',
+    'Warehouse': 'Warehouse', 'ArzehKonandeh': 'Supplier', 'SettlementDate': 'SettlementJalaliDate',
+    'cBrokerSpcName': 'Broker', 'ModeDescription': 'SupplyType', 'MethodDescription': 'BuyType',
+    'Currency': 'Currency', 'Unit': 'Unit', 'Talar': 'ExchangeHall', 'PacketName': 'PacketType',
+    'Tasvieh': 'Settlement',
+}
+
+
 def _clean_ime_physical_records(records) -> pd.DataFrame:
     if not records:
         return pd.DataFrame()
 
-    all_data = pd.DataFrame.from_records(records)
-    if all_data.empty:
-        return pd.DataFrame()
-
-    ending_1_columns = [column for column in all_data.columns if str(column).endswith('1')]
-    ime_physical_drop_columns = ['taghazavoroudi', 'xTalarReportPK', 'bArzehRadifTarSarresid', 'arzehPk', 'Category']
-    all_data.drop(columns=ending_1_columns + ime_physical_drop_columns, errors='ignore', inplace=True)
-
-    mapping = {'GoodsName': 'GoodsName', 'Symbol': 'Symbol', 'ProducerName': 'ProducerName',
-               'ContractType': 'ContractType', 'MinPrice': 'LowPrice', 'Price': 'ClosingPrice', 'MaxPrice': 'HighPrice',
-               'arze': 'SupplyVolume', 'ArzeBasePrice': 'SupplyBasePrice', 'arzeMinPrice': 'SupplyMinPrice',
-               'taghaza': 'Demand', 'taghazaMaxPrice': 'DemandMaxPrice', 'Quantity': 'TradeVolume',
-               'TotalPrice': 'TradeValue', 'date': 'JalaliDate', 'DeliveryDate': 'DeliveryJalaliDate',
-               'Warehouse': 'Warehouse', 'ArzehKonandeh': 'Supplier', 'SettlementDate': 'SettlementJalaliDate',
-               'cBrokerSpcName': 'Broker', 'ModeDescription': 'SupplyType', 'MethodDescription': 'BuyType',
-               'Currency': 'Currency', 'Unit': 'Unit', 'Talar': 'ExchangeHall', 'PacketName': 'PacketType',
-               'Tasvieh': 'Settlement'}
-    missing = set(mapping) - set(all_data)
-    if missing:
-        raise ValueError(f'IME physical trades schema changed; missing fields: {sorted(missing)}')
-    return _public_frame(all_data[list(mapping)].rename(columns=mapping))
+    all_data = pd.DataFrame.from_records(records, columns=list(_IME_PHYSICAL_COLUMNS))
+    return _public_frame(all_data.rename(columns=_IME_PHYSICAL_COLUMNS))
 
 
 def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | None = None, _chunk_size: int = 30, _max_workers: int = 2,
@@ -272,8 +267,8 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
     _max_retries : int, default 3
         Internal HTTP retry configuration.
     _strict : bool, default True
-        Raise RuntimeError for windows still failing after rescue. False can
-        return partial data without a completeness report; use with care.
+        Raise RuntimeError for windows still failing after rescue. False returns
+        partial results with a RuntimeWarning if at least one window succeeds.
     _verbose : bool, default False
         Print progress and failed/rescued windows.
     _rescue_chunk_size : int, default 7
@@ -284,12 +279,18 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
     pandas.DataFrame
         GoodsName, Symbol, ProducerName, raw prices, supply/demand, TradeVolume,
         TradeValue, Currency, Unit and Jalali trading/delivery/settlement dates.
-        Empty results may be columnless. ClosingPrice is the source's weighted
+        Valid empty results may be columnless. ClosingPrice is the source's weighted
         price. Quantity, quotation and value bases can differ (including
         thousand-rial display values); never assume price*volume equals value.
         No unit conversion or source-total completeness guarantee is added.
-        Invalid dates/schema can raise ValueError. See docs/ime.md#physical-
-        trades-and-producers.
+
+    Raises
+    ------
+    RuntimeError
+        A required window still fails after rescue in strict mode, or every
+        window fails in either mode.
+    ValueError
+        Invalid input dates.
     """
 
     if start_date is None or (_date_key(start_date) < 13850101):
@@ -330,20 +331,26 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
             response = session.post(url, headers=headers, json=payload, timeout=_timeout)
             response.raise_for_status()
 
-            text = response.text.strip()
-            if not text.startswith('{'):
-                return index, [], f'Non-JSON response for {from_date} to {to_date}', from_date, to_date
-
-            raw_json = response.json().get('d', '[]')
-            records = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
-
+            envelope = response.json()
+            if not isinstance(envelope, dict):
+                raise ValueError('expected a JSON object')
+            if 'd' not in envelope:
+                raise ValueError("missing physical result member 'd'")
+            raw = envelope['d']
+            records = json.loads(raw) if isinstance(raw, str) else raw
             if not isinstance(records, list):
-                return index, [], f'Unexpected JSON shape for {from_date} to {to_date}', from_date, to_date
+                raise ValueError("physical result member 'd' must contain a list")
+            for record in records:
+                if not isinstance(record, dict):
+                    raise ValueError('invalid physical record: expected an object')
+                missing = _IME_PHYSICAL_COLUMNS.keys() - record.keys()
+                if missing:
+                    raise ValueError(f'physical record missing fields: {sorted(missing)}')
 
             return index, records, None, from_date, to_date
 
         except Exception as exc:
-            return index, [], f'{from_date} to {to_date}: {exc}', from_date, to_date
+            return index, [], f'{from_date} to {to_date}: {type(exc).__name__}: {exc}', from_date, to_date
 
     max_workers = max(1, min(int(_max_workers), len(chunks)))
 
@@ -353,14 +360,15 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
     if max_workers == 1:
         for index, (from_date, to_date) in enumerate(chunks):
             chunk_index, records, error, f, t = fetch_one_chunk(index, from_date, to_date)
-            results_by_index[chunk_index] = records
 
             if error:
                 failed_chunks.append((chunk_index, f, t, error))
                 if _verbose:
                     print(f'❌ {error}')
-            elif _verbose:
-                print(f'✅ {f} to {t}: {len(records)} rows')
+            else:
+                results_by_index[chunk_index] = records
+                if _verbose:
+                    print(f'✅ {f} to {t}: {len(records)} rows')
 
             time.sleep(0.3)
 
@@ -371,14 +379,15 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
 
             for future in as_completed(futures):
                 chunk_index, records, error, f, t = future.result()
-                results_by_index[chunk_index] = records
 
                 if error:
                     failed_chunks.append((chunk_index, f, t, error))
                     if _verbose:
                         print(f'❌ {error}')
-                elif _verbose:
-                    print(f'✅ {f} to {t}: {len(records)} rows')
+                else:
+                    results_by_index[chunk_index] = records
+                    if _verbose:
+                        print(f'✅ {f} to {t}: {len(records)} rows')
 
     final_failures = []
 
@@ -386,11 +395,10 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
         if _verbose:
             print(f'⚠️ Retrying {len(failed_chunks)} failed chunks with smaller {_rescue_chunk_size}-day chunks...')
 
-        for original_index, failed_from, failed_to, first_error in failed_chunks:
-            rescued_records = []
+        for original_index, failed_from, failed_to, _ in failed_chunks:
             rescue_subchunks = _chunk_jalali_dates(failed_from, failed_to, _rescue_chunk_size)
 
-            for sub_index, (sub_from, sub_to) in enumerate(rescue_subchunks):
+            for sub_from, sub_to in rescue_subchunks:
                 _, records, error, _, _ = fetch_one_chunk(original_index, sub_from, sub_to)
 
                 if error:
@@ -398,17 +406,18 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
                     if _verbose:
                         print(f'❌ Rescue failed: {error}')
                 else:
-                    rescued_records.extend(records)
+                    results_by_index.setdefault(original_index, []).extend(records)
                     if _verbose:
                         print(f'✅ Rescue succeeded: {sub_from} to {sub_to}: {len(records)} rows')
 
                 time.sleep(0.7)
 
-            results_by_index[original_index] = rescued_records
-
-    if final_failures and _strict:
-        raise RuntimeError('Some IME physical-trade chunks failed even after rescue retry:\n'
-                           + '\n'.join(final_failures[:30]))
+    if final_failures:
+        message = (f'{len(final_failures)} IME physical-trade windows failed after rescue:\n'
+                   + '\n'.join(final_failures[:30]))
+        if _strict or not results_by_index:
+            raise RuntimeError(message)
+        _warn(f'Partial history: {message}', RuntimeWarning, stacklevel=2)
 
     all_records = []
     for index in range(len(chunks)):
@@ -815,6 +824,9 @@ def get_all_ime_salaf_trades(start_date: str | None = None, end_date: str | None
                                   _timeout, ticker, instrument_code)
 
 
+_IME_CDC_MAX_PAGES = 10000
+
+
 def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_bar_cd", "silver_bar_cd"], start_date: str | None = None, end_date: str | None = None,
                                   _timeout=(10, 45)) -> pd.DataFrame | None:
 
@@ -842,9 +854,10 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
     Raises
     ------
     KeyError
-        Unknown contract_type or missing provider keys (legacy behavior).
-    Exception
-        Non-200 response; network/JSON/date errors also propagate.
+        Unknown contract_type.
+    RuntimeError
+        A request fails or the provider reports failure, malformed data,
+        inconsistent totals, repeated observations or incomplete pagination.
 
     See docs/ime.md#legacy-gold-and-silver-cdc before relying on this source.
     """
@@ -879,22 +892,65 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
         return None
 
     all_data = []
-    page = 1
-    while True:
+    seen = set()
+    expected_total = None
+    for page in range(1, _IME_CDC_MAX_PAGES + 1):
         payload = {"fromDate": from_date, "toDate": to_date, "pageNumber": page, "pageSize": page_size,
                    "marketId": market_id, "customFilter": contract_code}
+        context = f'IME CDC history {start_date} to {end_date}, page {page}'
 
-        response = requests.post(url, json=payload, headers=headers, timeout=_timeout)
-        if response.status_code != 200:
-            raise Exception(f"Request failed on page {page}: {response.status_code}")
+        try:
+            response = requests.post(url, json=payload, headers=headers, timeout=_timeout)
+            if response.status_code != 200:
+                raise ValueError(f'HTTP {response.status_code}')
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError('expected a JSON object')
+            success = data.get('Success')
+            if type(success) is not bool:
+                raise ValueError('missing or invalid Success flag')
+            if not success:
+                raise ValueError('provider reported failure (Success=false)')
 
-        data = response.json()
-        all_data.extend(data['Data'])
+            total, rows, has_next = data.get('TotalCount'), data.get('Data'), data.get('HasNextPage')
+            if type(total) is not int or total < 0:
+                raise ValueError('missing or invalid TotalCount')
+            if type(has_next) is not bool:
+                raise ValueError('missing or invalid HasNextPage flag')
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or not {'ROW', 'PersianDate', 'DT', 'DeliveryDate'} <= row.keys()
+                for row in rows
+            ):
+                raise ValueError('missing or invalid Data records')
 
-        if not data.get("HasNextPage", False):
+            if expected_total is not None and total != expected_total:
+                raise ValueError(f'TotalCount changed from {expected_total} to {total}')
+            expected_total = total
+            received = len(all_data) + len(rows)
+            if received > total:
+                raise ValueError(f'received {received} records, exceeding TotalCount {total}')
+            if has_next and received == total:
+                raise ValueError('HasNextPage is true after reaching TotalCount')
+            if not has_next and received != total:
+                raise ValueError(f'incomplete history: received {received} of {total} records')
+            if has_next and not rows:
+                raise ValueError('pagination made no progress')
+
+            # Compare observations without the source row numbering.
+            page_records = {json.dumps({k: v for k, v in row.items() if k != 'ROW'}, sort_keys=True)
+                            for row in rows}
+            if seen & page_records:
+                raise ValueError('repeated observations across pages')
+            seen.update(page_records)
+        except (requests.RequestException, ValueError) as exc:
+            raise RuntimeError(f'{context}: {type(exc).__name__}: {exc}') from exc
+
+        all_data.extend(rows)
+        if not has_next:
             break
-        page += 1
         time.sleep(0.3)
+    else:
+        raise RuntimeError(f'{context}: pagination safety limit exceeded')
 
     if not all_data:
         return _public_frame(pd.DataFrame(columns=['GregorianDate', 'JalaliDate', 'TradeVolume', 'TradeValue',

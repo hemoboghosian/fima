@@ -1,8 +1,11 @@
 """Deterministic contracts for older market adapters and cross-module types."""
+import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
+from requests import Response
 
 import fima.IME as ime
 import fima.IFB as ifb
@@ -33,6 +36,104 @@ def test_physical_keys_volume_value_prices_and_dates():
     assert result.iloc[0].Unit == "ton"
     assert result.iloc[0].Symbol == "001"
     assert result.iloc[0].BrokerName == "Broker"
+
+
+def ime_response(body):
+    response = Response()
+    response.status_code = 200
+    response._content = (body if isinstance(body, str) else json.dumps(body)).encode()
+    return response
+
+
+@pytest.fixture
+def physical_post(monkeypatch):
+    post = Mock()
+    monkeypatch.setattr(ime, "_get_thread_ime_session", lambda **kwargs: SimpleNamespace(post=post))
+    monkeypatch.setattr(ime.time, "sleep", lambda _: None)
+    return post
+
+
+@pytest.mark.parametrize("result", ["[]", []])
+def test_physical_valid_empty_window(physical_post, result):
+    physical_post.side_effect = [ime_response({"d": result})]
+
+    frame = ime.get_all_ime_physical_trades("1405/07/20", "1405/07/20")
+
+    assert frame.shape == (0, 0)
+    assert physical_post.call_count == 1
+
+
+@pytest.mark.parametrize("body, reason", [
+    ({"error": "schema changed"}, "missing.*d"),
+    ([], "JSON object"),
+    ("{", "JSON"),
+    ({"d": "["}, "JSON"),
+    ({"d": "{}"}, "list"),
+    ({"d": [None]}, "record"),
+    ({"d": [{}]}, "missing fields"),
+    ({"d": [physical_record(), {"GoodsName": "Partial"}]}, "missing fields"),
+])
+def test_physical_malformed_window_still_fails_after_rescue(physical_post, body, reason):
+    physical_post.side_effect = [ime_response(body), ime_response(body)]
+
+    with pytest.raises(RuntimeError, match=rf"(?s)after rescue.*1405/07/20.*{reason}"):
+        ime.get_all_ime_physical_trades("1405-07-20", "1405-07-20")
+
+    assert physical_post.call_count == 2
+
+
+def test_physical_malformed_window_is_rescued_in_smaller_intervals(physical_post):
+    physical_post.side_effect = [
+        ime_response({"error": "schema changed"}),
+        ime_response({"d": json.dumps([physical_record()])}),
+        ime_response({"d": "[]"}),
+    ]
+
+    frame = ime.get_all_ime_physical_trades("1405-07-20", "1405-07-21", _rescue_chunk_size=0)
+
+    windows = [(call.kwargs["json"]["GregorianFromDate"], call.kwargs["json"]["GregorianToDate"])
+               for call in physical_post.call_args_list]
+    assert windows == [("1405/07/20", "1405/07/21"), ("1405/07/20", "1405/07/20"),
+                       ("1405/07/21", "1405/07/21")]
+    pd.testing.assert_frame_equal(frame, ime._clean_ime_physical_records([physical_record()]))
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_physical_mixed_windows_disclose_unresolved_failures(physical_post, strict):
+    failed = ime_response({"error": "schema changed"})
+    physical_post.side_effect = [ime_response({"d": [physical_record()]}), failed, failed]
+    message = r"(?s)after rescue.*1405/07/21.*missing.*d"
+
+    if strict:
+        with pytest.raises(RuntimeError, match=message):
+            ime.get_all_ime_physical_trades("1405-07-20", "1405-07-21", _chunk_size=0, _max_workers=1)
+    else:
+        with pytest.warns(RuntimeWarning, match=message):
+            frame = ime.get_all_ime_physical_trades("1405-07-20", "1405-07-21",
+                                                    _chunk_size=0, _max_workers=1, _strict=False)
+        pd.testing.assert_frame_equal(frame, ime._clean_ime_physical_records([physical_record()]))
+
+    assert physical_post.call_count == 3
+
+
+def test_physical_nonstrict_raises_when_no_window_succeeds(physical_post):
+    failed = ime_response({"error": "schema changed"})
+    physical_post.side_effect = [failed, failed]
+
+    with pytest.raises(RuntimeError, match=r"(?s)after rescue.*missing.*d"):
+        ime.get_all_ime_physical_trades("1405-07-20", "1405-07-20", _strict=False)
+
+
+def test_physical_nonstrict_discloses_partial_coverage_with_no_trades(physical_post):
+    failed = ime_response({"error": "schema changed"})
+    physical_post.side_effect = [failed, ime_response({"d": "[]"}), failed]
+
+    with pytest.warns(RuntimeWarning, match=r"(?s)Partial history.*1405/07/21"):
+        frame = ime.get_all_ime_physical_trades("1405-07-20", "1405-07-21",
+                                                _rescue_chunk_size=0, _strict=False)
+
+    assert frame.shape == (0, 0)
+    assert physical_post.call_count == 3
 
 
 def test_ime_option_timestamp_and_numeric_ids(monkeypatch):
@@ -144,10 +245,121 @@ def test_missing_boolean_flags_are_not_truthy_strings():
         boolean_series(pd.Series(["not-a-flag"]))
 
 
-def test_valid_empty_gold_history_is_an_empty_typed_table(monkeypatch):
-    monkeypatch.setattr(ime.requests, "post", lambda *a, **k: SimpleNamespace(
-        status_code=200, json=lambda: {"Data": [], "HasNextPage": False}))
+def cdc_page(total=0, rows=(), has_next=False):
+    return {"Success": True, "TotalCount": total, "Data": list(rows), "HasNextPage": has_next}
+
+
+def cdc_row(day):
+    return dict(ROW=day, ContractID=12, ContractCode="CD1GOB0001", PersianDate=f"1405/07/{day}",
+                DT=f"2026-10-{day - 8:02d}", DeliveryDate="2026-10-22", TradesVolume=75,
+                TradesValue=90000, ClosePrice=1200)
+
+
+@pytest.fixture
+def cdc_post(monkeypatch):
+    post = Mock()
+    monkeypatch.setattr(ime.requests, "post", post)
+    monkeypatch.setattr(ime.time, "sleep", lambda _: None)
+    return post
+
+
+def test_valid_empty_gold_history_is_an_empty_typed_table(cdc_post):
+    cdc_post.side_effect = [ime_response(cdc_page())]
     result = ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
     assert result.empty
-    assert str(result.GregorianDate.dtype) == "datetime64[ns]"
-    assert {"JalaliDate", "TradeVolume", "TradeValue"}.issubset(result.columns)
+    assert result.columns.tolist() == ["GregorianDate", "JalaliDate", "TradeVolume", "TradeValue",
+                                       "DeliveryGregorianDate", "DeliveryJalaliDate"]
+    assert str(result.GregorianDate.dtype) == str(result.DeliveryGregorianDate.dtype) == "datetime64[ns]"
+
+
+@pytest.mark.parametrize("contract, code, metal", [
+    ("gold_coin_cd", "CD1GOC0001", "gold"),
+    ("gold_bar_cd", "CD1GOB0001", "gold"),
+    ("silver_bar_cd", "CD1SIB0001", "silver"),
+])
+def test_cdc_single_page_uses_existing_filters_and_preserves_values(cdc_post, contract, code, metal):
+    cdc_post.side_effect = [ime_response(cdc_page(1, [cdc_row(20) | {"ContractCode": code}]))]
+
+    result = ime.get_gold_and_silver_cd_trades(contract, "1405-07-20", "1405-07-21", _timeout=(2, 4))
+
+    call = cdc_post.call_args
+    assert call.args == ("https://dataapi.ime.co.ir/api/CDC/CDCTrades",)
+    assert call.kwargs["json"] == dict(fromDate="2026-10-12", toDate="2026-10-13", pageNumber=1,
+                                       pageSize=100, marketId=22, customFilter=code)
+    assert call.kwargs["timeout"] == (2, 4)
+    assert call.kwargs["headers"]["Origin"] == f"https://{metal}.ime.co.ir"
+    assert call.kwargs["headers"]["Referer"] == f"https://{metal}.ime.co.ir/"
+    row = result.iloc[0]
+    assert row[["ContractID", "ContractCode", "TradeVolume", "TradeValue", "ClosingPrice"]].tolist() == [
+        "12", code, 75, 90000, 1200]
+    assert row[["GregorianDate", "JalaliDate", "DeliveryGregorianDate", "DeliveryJalaliDate"]].tolist() == [
+        pd.Timestamp("2026-10-12"), "1405-07-20", pd.Timestamp("2026-10-22"), "1405-07-30"]
+
+
+def test_cdc_retrieves_complete_multipage_history(cdc_post):
+    cdc_post.side_effect = [ime_response(cdc_page(2, [cdc_row(21)], True)),
+                            ime_response(cdc_page(2, [cdc_row(20)]))]
+
+    result = ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert result.JalaliDate.tolist() == ["1405-07-20", "1405-07-21"]
+    assert [call.kwargs["json"]["pageNumber"] for call in cdc_post.call_args_list] == [1, 2]
+
+
+@pytest.mark.parametrize("body, reason", [
+    (cdc_page() | {"Success": False}, "provider reported failure"),
+    (cdc_page(12), "incomplete"),
+    ("{", "JSON"),
+    ([], "JSON object"),
+    ({}, "Success"),
+    (cdc_page() | {"Success": "true"}, "Success"),
+    ({key: value for key, value in cdc_page().items() if key != "TotalCount"}, "TotalCount"),
+    (cdc_page(True), "TotalCount"),
+    (cdc_page(-1), "TotalCount"),
+    (cdc_page("0"), "TotalCount"),
+    (cdc_page() | {"Data": None}, "Data"),
+    ({key: value for key, value in cdc_page().items() if key != "Data"}, "Data"),
+    (cdc_page(1, [None]), "Data"),
+    (cdc_page(1, [{}]), "Data"),
+    ({key: value for key, value in cdc_page().items() if key != "HasNextPage"}, "HasNextPage"),
+    (cdc_page(has_next=0), "HasNextPage"),
+    (cdc_page(has_next=True), "HasNextPage"),
+    (cdc_page(1, [cdc_row(20)], True), "HasNextPage"),
+    (cdc_page(0, [cdc_row(20)]), "TotalCount"),
+    (cdc_page(2, [], True), "no progress"),
+])
+def test_cdc_rejects_bad_first_page(cdc_post, body, reason):
+    cdc_post.side_effect = [ime_response(body)]
+
+    with pytest.raises(RuntimeError, match=rf"page 1.*{reason}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert cdc_post.call_count == 1
+
+
+@pytest.mark.parametrize("total, second_page, reason", [
+    (2, cdc_page(1, [cdc_row(21)]), "TotalCount changed"),
+    (3, cdc_page(3, [cdc_row(21)]), "incomplete"),
+    (2, cdc_page(2, [], True), "no progress"),
+    (2, cdc_page(2), "incomplete"),
+    (2, cdc_page(2, [cdc_row(20) | {"ROW": 1}]), "repeated"),
+    (2, cdc_page() | {"Success": False}, "provider reported failure"),
+])
+def test_cdc_rejects_incomplete_or_repeated_later_pages(cdc_post, total, second_page, reason):
+    cdc_post.side_effect = [ime_response(cdc_page(total, [cdc_row(20)], True)), ime_response(second_page)]
+
+    with pytest.raises(RuntimeError, match=rf"page 2.*{reason}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert cdc_post.call_count == 2
+
+
+def test_cdc_raises_at_pagination_safety_limit(monkeypatch, cdc_post):
+    monkeypatch.setattr(ime, "_IME_CDC_MAX_PAGES", 1)
+    cdc_post.side_effect = [ime_response(cdc_page(2, [cdc_row(20)], True))]
+
+    with pytest.raises(RuntimeError, match="page 1.*pagination safety limit"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert cdc_post.call_count == 1
