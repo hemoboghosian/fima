@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject ambiguous exact TSETMC ticker matches and report the candidate
+  instrument codes. Verify each daily price row against the requested code.
+  An empty instrument search returns `None` from `get_ticker_historical_data`.
 - Add `get_cbi_monetary_aggregates(start_period=None, end_period=None, *,
   source_dir=None)` for validated local CBI XLS reports, inclusive Jalali
   filtering, accounting/revision checks, gap metadata and source provenance.
