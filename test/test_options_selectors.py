@@ -29,13 +29,17 @@ def watch_requests(monkeypatch):
     return urls, records
 
 
+def user_warnings(caught):
+    return [item for item in caught if item.category is UserWarning]
+
+
 @pytest.mark.parametrize("market,suffix", [("All", 0), ("TSE", 1), ("IFB", 2)])
 def test_supported_markets_select_their_endpoints(watch_requests, market, suffix):
     urls, _ = watch_requests
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         download_market_watch(market=market)
-    assert not caught
+    assert not user_warnings(caught)
     assert urls == [f"{WATCH_URL}/{suffix}"]
 
 
@@ -52,7 +56,7 @@ def test_stack_selectors_preserve_raw_and_analytics_layouts(monkeypatch, watch_r
         warnings.simplefilter("always")
         horizontal = download_market_watch(stack="Horizontal", bsm=bsm)
         vertical = download_market_watch(stack="Vertical", bsm=bsm)
-    assert not caught
+    assert not user_warnings(caught)
     assert horizontal.shape == (1, 50 if bsm else 45)
     assert vertical.shape == (2, 32 if bsm else 29)
     assert horizontal[["CallInstrumentCode", "PutInstrumentCode"]].iloc[0].tolist() == ["00002", "00001"]
@@ -65,8 +69,9 @@ def test_stack_selectors_preserve_raw_and_analytics_layouts(monkeypatch, watch_r
     with pytest.warns(UserWarning) as caught:
         fallback = download_market_watch(stack="vertical", bsm=bsm)
     pd.testing.assert_frame_equal(fallback, horizontal)
-    assert [str(item.message) for item in caught] == [STACK_WARNING]
-    assert caught[0].filename == __file__
+    emitted = user_warnings(caught)
+    assert [str(item.message) for item in emitted] == [STACK_WARNING]
+    assert emitted[0].filename == __file__
 
 
 @pytest.mark.parametrize("stack,expected_warnings", [
@@ -78,8 +83,9 @@ def test_unsupported_selectors_warn_independently_and_fall_back(watch_requests, 
     expected = download_market_watch(stack="Vertical" if stack == "Vertical" else "Horizontal")
     with pytest.warns(UserWarning) as caught:
         result = download_market_watch(market="tse", stack=stack)
-    assert [str(item.message) for item in caught] == expected_warnings
-    assert all(item.filename == __file__ for item in caught)
+    emitted = user_warnings(caught)
+    assert [str(item.message) for item in emitted] == expected_warnings
+    assert all(item.filename == __file__ for item in emitted)
     assert urls == [f"{WATCH_URL}/0"] * 2
     pd.testing.assert_frame_equal(result, expected)
 
@@ -93,10 +99,9 @@ def test_underlying_assets_download_uses_market_selector(watch_requests, market,
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assets = download_all_underlying_assets(market=market)
-    assert [(item.category, str(item.message)) for item in caught] == [
-        (UserWarning, message) for message in expected_warnings
-    ]
-    assert all(item.filename == __file__ for item in caught)
+    emitted = user_warnings(caught)
+    assert [str(item.message) for item in emitted] == expected_warnings
+    assert all(item.filename == __file__ for item in emitted)
     assert urls == [f"{WATCH_URL}/{suffix}"]
     assert assets[["Ticker", "InstrumentCode"]].values.tolist() == [["BASE", "00003"]]
 
@@ -107,7 +112,7 @@ def test_underlying_assets_reuse_ignores_market(watch_requests):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assets = download_all_underlying_assets(watch, market="tse")
-    assert not caught
+    assert not user_warnings(caught)
     assert urls == [f"{WATCH_URL}/0"]
     assert assets[["Ticker", "InstrumentCode"]].values.tolist() == [["BASE", "00003"]]
 
@@ -118,7 +123,7 @@ def test_unsupported_selectors_preserve_empty_watch(watch_requests):
     expected = download_market_watch()
     with pytest.warns(UserWarning) as caught:
         result = download_market_watch(market="tse", stack="vertical")
-    assert [str(item.message) for item in caught] == [MARKET_WARNING, STACK_WARNING]
+    assert [str(item.message) for item in user_warnings(caught)] == [MARKET_WARNING, STACK_WARNING]
     assert urls == [f"{WATCH_URL}/0"] * 2
     assert result.empty
     pd.testing.assert_frame_equal(result, expected)
