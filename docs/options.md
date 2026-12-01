@@ -17,6 +17,13 @@ options column migration.
 | `ticker_info(ticker, j_date=True)` | Exact option ticker. Returns one metadata row: `UnderlyingTicker`, `StrikePrice`, `MaturityJalaliDate` (or `MaturityGregorianDate` when `j_date=False`), `DaysToMaturity`, `OptionType`, `LastPrice`, `UnderlyingLastPrice`. The date selector was restored in 0.13.1. |
 | `download_historical_data(ticker, start_date=None, end_date=None)` | Exact option ticker and optional inclusive Jalali bounds. Returns `(option_history, underlying_history)` in ascending date order; unavailable source history retains the legacy `(None, None)` result. |
 
+Market selectors are case-sensitive and accept `All` (default), `TSE` and
+`IFB`. Layout selectors use `stack` and accept `Horizontal` (default) and
+`Vertical`. Each unsupported selector emits a `UserWarning` naming the
+argument, supplied value, supported values and fallback. For example,
+`market="tse"` still requests the `All` market and `stack="vertical"` still
+returns the `Horizontal` layout. Supplying both emits two warnings.
+
 `ticker_info` and `download_historical_data` resolve the complete underlying
 ticker from the contract name, including any spaces or hyphens. The option and
 underlying tickers must each resolve to a unique exact TSETMC match. A missing
@@ -79,9 +86,9 @@ if len(chosen) == 1:
 The first contract illustrates metadata lookup, not a liquidity/expiry selection.
 Choose the intended strike, side and expiry before analysis. InstrumentCode is a
 TSETMC code; an underlying ticker and an option ticker are different arguments.
-`market` supports All/TSE/IFB and `stack` Horizontal/Vertical; misspellings retain
-legacy All/Horizontal fallback. They remain `str` annotations rather than a
-falsely closed runtime contract. Calendar and analytics flags are booleans.
+`download_all_underlying_assets()` uses the same market selection when it
+downloads a Horizontal watch. If you supply a watch DataFrame, it uses that
+data directly and ignores `market` without a selector warning or a request.
 
 ## Minimal example
 

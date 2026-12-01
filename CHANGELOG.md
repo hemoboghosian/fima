@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Warn when Options market or stack selectors are unsupported. The watch
+  still falls back to `All` or `Horizontal`, respectively. Underlying asset
+  discovery applies the market selector only when it downloads a watch.
 - Accept an explicit `ticker_instrument_code` in TSETMC intraday trades,
   historical market caps, shareholders and client-type trades. The exact code
   takes precedence over the ticker name. Check provider response identities

@@ -10,6 +10,7 @@ import numpy as np
 from typing import Tuple
 from typing import Sequence as _Sequence
 from numbers import Real as _Real, Integral as _Integral
+from warnings import warn as _warn
 from ._data import number_series, identifier_series, jalali_date, gregorian_series
 from fima.TSETMC import _find_instrument_code, get_ticker_historical_data
 
@@ -782,6 +783,14 @@ def black_scholes_merton(ticker: str, _ticker_info_df: pd.DataFrame | None = Non
     return sigma, price
 
 
+def _market_or_default(market: str) -> str:
+    if market in ('All', 'TSE', 'IFB'):
+        return market
+    _warn(f"Unsupported market {market!r}. Supported values are 'All', 'TSE', 'IFB'. Using 'All'.",
+          UserWarning, stacklevel=3)
+    return 'All'
+
+
 def download_all_underlying_assets(_all_options_market_watch: pd.DataFrame | None = None, market: str = 'All') -> pd.DataFrame:
     """Discover underlying assets from an options market watch.
 
@@ -791,8 +800,9 @@ def download_all_underlying_assets(_all_options_market_watch: pd.DataFrame | Non
         Reuse a current-format watch with Underlying-prefixed columns. None
         downloads a Horizontal watch; supplied data avoids that request.
     market : str, default 'All'
-        Used only when downloading: supported All, TSE, IFB. Other values retain
-        the watch's legacy All fallback. This is not an underlying ticker.
+        Used only when downloading a watch. The exact supported values are
+        ``All``, ``TSE`` and ``IFB``. Other values emit a ``UserWarning`` and
+        fall back to ``All``. A supplied DataFrame bypasses market selection.
 
     Returns
     -------
@@ -804,7 +814,8 @@ def download_all_underlying_assets(_all_options_market_watch: pd.DataFrame | Non
         See docs/options.md#discover-underlyings-and-contracts.
     """
     if _all_options_market_watch is None:
-        _all_options_market_watch = download_market_watch(market=market, stack='Horizontal', j_date=True)
+        _all_options_market_watch = download_market_watch(market=_market_or_default(market),
+                                                          stack='Horizontal', j_date=True)
     columns = [column for column in _all_options_market_watch if column.startswith('Underlying')]
     result = _all_options_market_watch[columns].drop_duplicates().reset_index(drop=True)
     return result.rename(columns={column: column.removeprefix('Underlying') for column in columns})
@@ -1017,13 +1028,20 @@ def download_market_watch(market: str = 'All', stack: str = 'Horizontal', j_date
 
     Usage
     -----
-    market defaults All; stack defaults Horizontal. Unsupported market/stack
-    strings retain the legacy All/Horizontal fallback rather than raising.
+    The exact market values are ``All`` (default), ``TSE`` and ``IFB``.
+    The exact stack values are ``Horizontal`` (default) and ``Vertical``.
+    Each unsupported selector emits a ``UserWarning`` and uses its default.
     j_date defaults True; bsm, greeks and implied_volatility default False.
     Flags add model columns and history/rate requests. Rate/volatility table
     fields use percentage points; see docs/options.md#analytics for raw-history
     and rate assumptions.
     """
+
+    market = _market_or_default(market)
+    if stack not in ('Horizontal', 'Vertical'):
+        _warn(f"Unsupported stack {stack!r}. Supported values are 'Horizontal', 'Vertical'. Using 'Horizontal'.",
+              UserWarning, stacklevel=2)
+        stack = 'Horizontal'
 
     if market == 'TSE':
         url = "https://cdn.tsetmc.com/api/Instrument/GetInstrumentOptionMarketWatch/1"
