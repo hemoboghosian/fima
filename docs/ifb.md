@@ -277,6 +277,27 @@ number of rows in a date-filtered result.
 
 ## Historical bond YTM
 
+### Discover historical YTM instruments
+
+`get_ifb_bond_yield_instruments()` lists the official historical YTM selector
+in provider order. The DataFrame has two pandas string columns, `Ticker` and
+`InstrumentID`. Different IDs can share a ticker. Keep the chosen ID as a
+string so any leading zeros are preserved.
+
+```python
+from fima import get_ifb_bond_yield_history, get_ifb_bond_yield_instruments
+
+instruments = get_ifb_bond_yield_instruments()
+matches = instruments.loc[instruments["Ticker"].eq("اخزا204"), "InstrumentID"]
+print(matches.tolist())
+instrument_id = matches.item()  # This example expects exactly one match.
+history = get_ifb_bond_yield_history("1405-08-01", "1405-08-17", instrument_id=instrument_id)
+```
+
+If several IDs match, inspect them and pass the intended ID explicitly. The
+catalog covers the historical YTM selector only, which lists a subset of IFB
+bonds. A listed instrument may have no observations in your date range.
+
 ```python
 from fima import get_ifb_bond_yield_history
 
@@ -305,8 +326,8 @@ default one-month window is silently called complete history.
 
 Supply an exact nonempty ticker or string IFB `instrument_id`. If both are
 provided, both must identify the same current selector option. Ambiguous names
-raise `ValueError`; for example, the provider's `اراد157` label maps to two IDs.
-Copy the ID from the official instrument link/selector, preserving leading zeros.
+raise `ValueError` with the candidate IDs. For example, the provider's
+`اراد157` label maps to two IDs.
 Unknown/unlisted instruments raise an error rather than returning another bond.
 This API deliberately does not reconstruct IDs for the all-instrument export,
 whose older labels can be absent from the current instrument selector.
@@ -558,11 +579,8 @@ selection can produce NaN. It is not a tenor-matched risk-free curve and perform
 no rate-compounding conversion. See [Options model assumptions](options.md#analytics)
 before using it in continuous-discounting calculations.
 
-For selected historical YTM, use the newer history API above. Discover its exact
-ticker/IFB ID in the official YTM selector or linked instrument URL. The discount-
-bond snapshot gives tickers but no instrument IDs; another IFB catalog does not
-guarantee coverage in the history selector. Preserve leading zeros and resolve
-ambiguity rather than guessing a TSETMC code.
+For selected historical YTM, use the [historical YTM catalog](#discover-historical-ytm-instruments)
+to find the exact ticker and IFB instrument ID for the history API.
 
 ## Legacy index and sukuk histories
 

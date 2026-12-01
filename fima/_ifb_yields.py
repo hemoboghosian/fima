@@ -87,19 +87,38 @@ def _form(soup):
     return data
 
 
-def _identity(soup, ticker, instrument_id):
-    select = soup.find('select', attrs={'name': _P+'SymbolComboboxYTMHistory'})
-    if select is None:
+def _instrument_options(soup):
+    selectors = soup.find_all('select', attrs={'name': _P+'SymbolComboboxYTMHistory'}, limit=2)
+    if not selectors:
         raise ValueError('IFB history instrument selector missing.')
-    options = [(o.get('value', ''), _text(o.get_text())) for o in select.select('option')
+    if len(selectors) != 1:
+        raise ValueError('IFB history instrument selector repeated.')
+    options = [(o.get('value', ''), _text(o.get_text())) for o in selectors[0].select('option')
                if o.get('value', '') != '-1']
     if not options or any(not i.isascii() or not i.isdigit() for i, _ in options):
         raise ValueError('IFB history instrument IDs malformed.')
+    if any(not label for _, label in options):
+        raise ValueError('IFB history instrument ticker labels malformed.')
+    return options
+
+
+def _identity(soup, ticker, instrument_id):
+    options = _instrument_options(soup)
     matches = [(i, n) for i, n in options if (instrument_id is None or i == instrument_id)
                and (ticker is None or n == _text(ticker))]
-    if len(matches) != 1:
-        raise ValueError('IFB instrument missing or ambiguous; use an exact published instrument_id.')
+    if not matches:
+        raise ValueError('IFB instrument missing. Use get_ifb_bond_yield_instruments() to find an exact ticker and ID.')
+    if len(matches) > 1:
+        ids = ', '.join(dict.fromkeys(i for i, _ in matches))
+        raise ValueError(f'IFB instrument ambiguous. Candidate InstrumentID values: {ids}. '
+                         'Inspect get_ifb_bond_yield_instruments() and supply an exact instrument_id.')
     return matches[0]
+
+
+def _get_ytm_page(session):
+    response = session.get(_URL, timeout=_TIMEOUT)
+    response.raise_for_status()
+    return BeautifulSoup(response.content, 'html.parser')
 
 
 def _frame(rows, instrument_id, ticker, start, end):
@@ -249,6 +268,23 @@ def _grid(soup, instrument_id, ticker, start, end):
     return _frame(data, instrument_id, ticker, start, end), more
 
 
+def get_ifb_bond_yield_instruments() -> pd.DataFrame:
+    """List instruments advertised by the official IFB historical YTM selector.
+
+    Returns Ticker and InstrumentID as pandas strings in provider order.
+    Different IDs may share one ticker. Keep leading zeros when passing an ID
+    to get_ifb_bond_yield_history(). Listed instruments may have no observations
+    in a given date range.
+
+    Missing or malformed selectors raise ValueError. HTTP and network errors
+    propagate as requests.RequestException subclasses.
+    """
+    with _session() as session:
+        options = _instrument_options(_get_ytm_page(session))
+    return pd.DataFrame([(ticker, instrument_id) for instrument_id, ticker in options],
+                        columns=['Ticker', 'InstrumentID'], dtype='string')
+
+
 def get_ifb_bond_yield_history(start_date: str, end_date: str, ticker: str | None=None, *, instrument_id: str | None=None,
                              jalali: bool=True, on_conflict: _Literal["raise", "preserve"]='raise') -> pd.DataFrame:
     """Download a verified instrument's complete official filtered YTM export.
@@ -271,9 +307,9 @@ def get_ifb_bond_yield_history(start_date: str, end_date: str, ticker: str | Non
     -----
     start_date/end_date are required; jalali defaults True. ticker/instrument_id
     default None, but at least one is required. If both are given they must
-    identify the same current YTM selector option. Discover its ticker/ID from
-    the official YTM selector or instrument link; an unrelated snapshot catalog
-    does not guarantee selector coverage. on_conflict defaults raise.
+    identify the same current YTM selector option. Use
+    get_ifb_bond_yield_instruments() to discover the exact ticker and string ID.
+    on_conflict defaults raise.
     """
     start, end = _bounds(start_date, end_date, jalali)
     if on_conflict not in ('raise', 'preserve'):
@@ -284,9 +320,7 @@ def get_ifb_bond_yield_history(start_date: str, end_date: str, ticker: str | Non
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise ValueError('IFB instrument selectors must be nonempty strings.')
     with _session() as session:
-        response = session.get(_URL, timeout=_TIMEOUT)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.content, 'html.parser')
+        soup = _get_ytm_page(session)
         selected_id, selected_ticker = _identity(soup, ticker, instrument_id)
         data = _form(soup)
         data.update({_P+'SymbolComboboxYTMHistory': selected_id, _P+'TxtDateFrom': start.replace('-', '/'),

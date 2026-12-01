@@ -16,6 +16,7 @@ import requests
 
 import fima
 from test.test_cbi_series import provider as cbi_provider
+from test.test_ifb_yields import page as ifb_ytm_page, provider as ifb_ytm_provider, response as ifb_ytm_response
 from test.test_imf import source as imf_source
 from test.test_kilid import install as kilid_install, page, Response
 from test.test_tgju import provider as tgju_provider
@@ -68,7 +69,7 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         'get_world_bank_sources', 'get_world_bank_countries', 'get_world_bank_indicators', 'get_world_bank_series',
         'get_codal_data', 'search_codal_filings', 'fetch_codal_report', 'list_codal_report_types',
         'get_crypto_coins', 'get_crypto_tickers', 'get_crypto_history', 'get_crypto_global',
-        'get_cbi_monetary_aggregates',
+        'get_cbi_monetary_aggregates', 'get_ifb_bond_yield_instruments',
     }
     for name in BASELINE:
         function = public[name]
@@ -287,6 +288,20 @@ def test_ime_discovery_and_physical_reuse_examples(monkeypatch):
     substitute(monkeypatch, 'get_all_ime_physical_trades', trades)
     result = run_example('docs/ime.md', 'producers =')
     assert result['selected'].ProducerName.tolist() == ['Synthetic producer']
+
+
+def test_ifb_ytm_catalog_history_example(ifb_ytm_provider):
+    ifb_ytm_provider.responses.appendleft(ifb_ytm_response(ifb_ytm_page()))
+    result = run_example('docs/ifb.md', 'matches = instruments.loc')
+
+    frame = result['history']
+    assert result['instrument_id'] == '0033029'
+    assert frame.InstrumentID.tolist() == ['0033029', '0033029']
+    assert frame.LastTradeJalaliDate.tolist() == ['1405-08-12', '1405-08-16']
+    assert frame.iloc[-1][['ClosingPrice', 'TradeVolume', 'YTM']].tolist() == [937500, 1, 43.68]
+    assert [call[0] for call in ifb_ytm_provider.calls] == ['GET', 'GET', 'POST', 'POST']
+    filter_data = ifb_ytm_provider.calls[2][2]['data']
+    assert filter_data['ctl00$ContentPlaceHolder1$SymbolComboboxYTMHistory'] == '0033029'
 
 
 def test_ifb_catalog_payment_example(monkeypatch):
