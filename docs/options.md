@@ -17,10 +17,23 @@ options column migration.
 | `ticker_info(ticker, j_date=True)` | Exact option ticker. Returns one metadata row: `UnderlyingTicker`, `StrikePrice`, `MaturityJalaliDate` (or `MaturityGregorianDate` when `j_date=False`), `DaysToMaturity`, `OptionType`, `LastPrice`, `UnderlyingLastPrice`. The date selector was restored in 0.13.1. |
 | `download_historical_data(ticker, start_date=None, end_date=None)` | Exact option ticker and optional inclusive Jalali bounds. Returns `(option_history, underlying_history)` in ascending date order; unavailable source history retains the legacy `(None, None)` result. |
 
+`ticker_info` and `download_historical_data` resolve the complete underlying
+ticker from the contract name, including any spaces or hyphens. The option and
+underlying tickers must each resolve to a unique exact TSETMC match. A missing
+or ambiguous match or a contradictory provider instrument code raises `ValueError`.
+
 History columns are `JalaliDate`, `TransactionCount`, `TradeVolume`, `TradeValue`,
 `LowPrice`, `HighPrice`, `OpeningPrice`, `LastPrice`, `ClosingPrice`.
 An empty date-filtered history differs from an unavailable source history.
 HTTP failures in history downloads propagate.
+
+With BSM, Greeks or implied volatility enabled, watch and chain downloads use
+each row's `UnderlyingInstrumentCode`, preserving leading zeros. Each code's
+history is fetched once per call, even when several contracts share it. Rows
+with the same display ticker and different codes use their respective histories.
+If the source omits a code, analytics require a unique exact ticker match.
+Invalid codes or contradictory daily row IDs raise `ValueError`. Calls without
+analytics only fetch the watch data.
 
 The horizontal watch/chain has 45 columns. Each of `Call` and `Put` prefixes:
 `Ticker`, `InstrumentName`, `InstrumentCode`, `Status`, `TransactionCount`,
