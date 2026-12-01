@@ -193,7 +193,15 @@ def test_market_cap_uses_official_close_and_share_count(monkeypatch):
     monkeypatch.setattr(tse, "_find_instrument_code", lambda _: "123")
     monkeypatch.setattr(tse, "get_ticker_historical_data", lambda **k: pd.DataFrame(
         {"ClosingPrice": [100], "LastPrice": [110]}, index=pd.Index(["1405-07-25"], name="JalaliDate")))
-    monkeypatch.setattr(tse, "_fetch_shares_no_for_date", lambda args: (args[0], 10))
+
+    def get(url, timeout):
+        identity = {"cIsin": "TEST-ISIN", "instrumentID": "TEST-ID"}
+        if url.endswith("/GetInstrumentInfo/123"):
+            return response({"instrumentInfo": dict(identity, insCode="123")})
+        assert url.endswith("/GetInstrumentHistory/123/20261017")
+        return response({"instrumentHistory": dict(identity, insCode="0", zTitad=10)})
+
+    monkeypatch.setattr(tse.requests, "get", get)
     result = tse.get_ticker_historical_market_caps("TEST", _max_workers=1)
     assert result.iloc[0].NumberOfShares == 10
     assert result.iloc[0].MarketCap == 1000

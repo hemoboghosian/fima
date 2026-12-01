@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import pandas as pd
 import pytest
 from requests import HTTPError
 
@@ -151,3 +152,198 @@ def test_name_only_stock_callers_stop_on_unresolved_tickers(monkeypatch, caller,
         caller('TEST')
 
     get.assert_called_once_with(SEARCH_URL + 'TEST', timeout=15)
+
+
+INSTRUMENTS = {
+    '035425587644337450': ('IRO1MSMI0000', 'IRO1MSMI0001', 100),
+    '35425587644337451': ('IRO1FOLD0009', 'IRO1FOLD0001', 370),
+}
+FIRST, SECOND = INSTRUMENTS
+BASE_URL = 'https://cdn.tsetmc.com/api/'
+DAY = '20261017'
+JALALI_DAY = '1405-07-25'
+READERS = {
+    TSETMC.get_ticker_intraday_trades: ('Trade/GetTrade', 'trade'),
+    TSETMC.get_ticker_historical_market_caps: ('Instrument/GetInstrumentHistory', 'instrumentHistory'),
+    TSETMC.get_ticker_historical_shareholders: ('Shareholder', 'shareShareholder'),
+    TSETMC.get_ticker_historical_trades_client_type: ('ClientType/GetClientTypeHistory', 'clientType'),
+}
+
+
+def historical_payload(field, code):
+    isin, instrument_id, close = INSTRUMENTS[code]
+    if field == 'trade':
+        return [dict(insCode=None, dEven=0, nTran=3, hEven=90503, qTitTran=close * 4, pTran=close + 2,
+                     qTitNgJ=0, iSensVarP='', pPhSeaCotJ=0, pPbSeaCotJ=0, iAnuTran=0, xqVarPJDrPRf=0,
+                     canceled=1)]
+    if field == 'instrumentHistory':
+        return dict(insCode='0', cIsin=isin, instrumentID=instrument_id, zTitad=close * 100)
+    if field == 'shareShareholder':
+        return [dict(shareHolderID=3, shareHolderName=f'Holder {close}', cIsin=isin,
+                     dEven=int(DAY), numberOfShares=close * 2, perOfShares=2.5,
+                     change='', changeAmount=0, shareHolderShareID=1)]
+    record = dict(recDate=int(DAY), insCode=int(code) if code == SECOND else code)
+    for side in ('buy', 'sell'):
+        for offset, key in enumerate(('I_Volume', 'N_Volume', 'I_Value', 'N_Value', 'I_Count', 'N_Count')):
+            record[f'{side}_{key}'] = close + offset + (10 if side == 'sell' else 0)
+    return record
+
+
+@pytest.fixture
+def history_provider(monkeypatch):
+    routes = {
+        SEARCH_URL + 'TEST': {'instrumentSearch': [search_row(FIRST)]},
+    }
+    for code, (isin, instrument_id, close) in INSTRUMENTS.items():
+        routes[DAILY_URL + code + '/0'] = {'closingPriceDaily': [
+            dict(daily(), insCode=code, pClosing=close, pDrCotVal=close + 1)
+        ]}
+        routes[BASE_URL + 'Instrument/GetInstrumentInfo/' + code] = {'instrumentInfo': {
+            'insCode': code, 'cIsin': isin, 'instrumentID': instrument_id,
+        }}
+        for path, field in READERS.values():
+            suffix = '' if field == 'trade' else '/' + DAY
+            routes[f'{BASE_URL}{path}/{code}{suffix}'] = {field: historical_payload(field, code)}
+
+    def get(url, timeout):
+        assert timeout == 15
+        assert url in routes, f'Unexpected request to {url}'
+        payload = routes[url]
+        if isinstance(payload, Exception):
+            raise payload
+        return response(payload)
+
+    requests = Mock(side_effect=get)
+    monkeypatch.setattr(TSETMC.requests, 'get', requests)
+    return routes, requests
+
+
+@pytest.mark.parametrize('reader', READERS)
+@pytest.mark.parametrize('selection', ['name positional', 'name keyword', 'code only', 'combined', 'conflicting name'])
+def test_historical_reader_selects_exact_instrument_and_preserves_output(history_provider, reader, selection):
+    routes, get = history_provider
+    path, field = READERS[reader]
+    by_name = selection.startswith('name')
+    code = SECOND if selection in ('combined', 'conflicting name') else FIRST
+    close = INSTRUMENTS[code][2]
+    if selection in ('code only', 'combined'):
+        routes[SEARCH_URL + 'TEST']['instrumentSearch'].append(search_row(SECOND))
+
+    worker = () if field == 'trade' else (1,)
+    worker_kw = {} if field == 'trade' else {'_max_workers': 1}
+    if selection == 'name positional':
+        result = reader('TEST', *worker)
+    elif selection == 'name keyword':
+        result = reader(ticker='TEST', **worker_kw)
+    elif selection == 'code only':
+        result = reader(ticker_instrument_code=code, **worker_kw)
+    else:
+        result = reader('TEST', *worker, ticker_instrument_code=code)
+
+    calls = [SEARCH_URL + 'TEST'] if by_name else []
+    dated_index = None
+    if field != 'trade':
+        calls.append(DAILY_URL + code + '/0')
+        dated_index = pd.Index([JALALI_DAY], name='JalaliDate')
+    if field in ('instrumentHistory', 'shareShareholder'):
+        calls.append(BASE_URL + 'Instrument/GetInstrumentInfo/' + code)
+    suffix = '' if field == 'trade' else '/' + DAY
+    calls.append(f'{BASE_URL}{path}/{code}{suffix}')
+    assert [call.args[0] for call in get.call_args_list] == calls
+
+    if field == 'trade':
+        expected = pd.DataFrame({'TradeNumber': [3], 'Time': ['09:05:03'], 'TradeVolume': [close * 4],
+                                 'Price': [close + 2], 'Canceled': pd.array([True], dtype='boolean')})
+    elif field == 'instrumentHistory':
+        expected = pd.DataFrame({'ClosingPrice': [close], 'NumberOfShares': [close * 100],
+                                 'MarketCap': [close * close * 100]}, index=dated_index)
+    elif field == 'shareShareholder':
+        expected = pd.DataFrame({'ShareholderName': [f'Holder {close}'], 'NumberOfShares': [close * 2],
+                                 'SharePercentage': [2.5], 'JalaliDate': [JALALI_DAY]})
+    else:
+        columns = [f'{investor}{side}{measure}' for side in ('Buy', 'Sell')
+                   for measure in ('Volume', 'Value', 'Count') for investor in ('Retail', 'Institutional')]
+        expected = pd.DataFrame([range(close, close + 6)], index=dated_index, columns=columns[:6])
+        expected[columns[6:]] = [range(close + 10, close + 16)]
+    pd.testing.assert_frame_equal(result, expected)
+
+
+@pytest.mark.parametrize('reader', READERS)
+@pytest.mark.parametrize('code', ['', ' 123', '1e10', '12/34', '۱۲۳', 1.0, False])
+def test_invalid_explicit_code_does_not_fall_back_to_name(history_provider, reader, code):
+    _, get = history_provider
+    with pytest.raises(ValueError, match='ticker_instrument_code'):
+        reader('TEST', ticker_instrument_code=code)
+    get.assert_not_called()
+
+
+@pytest.mark.parametrize('reader', READERS)
+def test_historical_reader_requires_an_identifier(history_provider, reader):
+    _, get = history_provider
+    with pytest.raises(ValueError, match='ticker.*ticker_instrument_code'):
+        reader()
+    get.assert_not_called()
+
+
+@pytest.mark.parametrize('reader', READERS)
+def test_historical_reader_rejects_mismatched_response(history_provider, reader):
+    routes, _ = history_provider
+    path, field = READERS[reader]
+    suffix = '' if field == 'trade' else '/' + DAY
+    chosen = routes[f'{BASE_URL}{path}/{FIRST}{suffix}']
+    other = historical_payload(field, SECOND)
+    if field == 'trade':
+        chosen[field].append(dict(other[0], insCode=SECOND))
+    elif field == 'shareShareholder':
+        chosen[field].extend(other)
+    else:
+        chosen[field] = other
+    identity_field = {'instrumentHistory': 'instrumentID', 'shareShareholder': 'cIsin'}.get(field, 'insCode')
+    with pytest.raises(ValueError, match=rf'mismatched {identity_field}'):
+        reader(ticker_instrument_code=FIRST)
+
+
+@pytest.mark.parametrize('reader', [TSETMC.get_ticker_historical_market_caps, TSETMC.get_ticker_historical_shareholders])
+def test_metadata_must_match_requested_code_before_dated_requests(history_provider, reader):
+    routes, get = history_provider
+    info_url = BASE_URL + 'Instrument/GetInstrumentInfo/' + FIRST
+    routes[info_url]['instrumentInfo']['insCode'] = SECOND
+    with pytest.raises(ValueError, match='mismatched insCode'):
+        reader(ticker_instrument_code=FIRST)
+    assert [call.args[0] for call in get.call_args_list] == [DAILY_URL + FIRST + '/0', info_url]
+
+
+@pytest.mark.parametrize(('reader', 'identity_field'), [
+    (TSETMC.get_ticker_historical_market_caps, 'cIsin'),
+    (TSETMC.get_ticker_historical_shareholders, 'cIsin'),
+    (TSETMC.get_ticker_historical_trades_client_type, 'insCode'),
+])
+def test_required_response_identity_cannot_be_missing(history_provider, reader, identity_field):
+    routes, _ = history_provider
+    path, field = READERS[reader]
+    record = routes[f'{BASE_URL}{path}/{FIRST}/{DAY}'][field]
+    if field == 'shareShareholder':
+        record = record[0]
+    del record[identity_field]
+    with pytest.raises(ValueError, match=rf'missing or invalid {identity_field}'):
+        reader(ticker_instrument_code=FIRST)
+
+
+def test_historical_market_cap_rejects_non_placeholder_wrong_code(history_provider):
+    routes, _ = history_provider
+    routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}']['instrumentHistory']['insCode'] = SECOND
+    with pytest.raises(ValueError, match='mismatched insCode'):
+        TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+
+@pytest.mark.parametrize('reader', [r for r, (_, field) in READERS.items() if field != 'trade'])
+def test_per_date_transport_failure_preserves_missing_observation(history_provider, reader):
+    routes, _ = history_provider
+    path, field = READERS[reader]
+    routes[f'{BASE_URL}{path}/{FIRST}/{DAY}'] = HTTPError('503')
+    result = reader(ticker_instrument_code=FIRST)
+    if field == 'instrumentHistory':
+        assert result.ClosingPrice.tolist() == [100]
+        assert result[['NumberOfShares', 'MarketCap']].isna().all().all()
+    else:
+        assert result.empty

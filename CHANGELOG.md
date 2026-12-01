@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Accept an explicit `ticker_instrument_code` in TSETMC intraday trades,
+  historical market caps, shareholders and client-type trades. The exact code
+  takes precedence over the ticker name. Check provider response identities
+  where available before returning data.
 - Add `get_cbi_currencies()` to list the separate CBI exchange and ETS
   historical selectors, with base codes, labels and selector denominations.
 - Add `get_ifb_bond_yield_instruments()` to list the historical IFB YTM

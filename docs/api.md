@@ -24,16 +24,16 @@
 
 | امضای تابع | کاربرد |
 | --- | --- |
-| `get_ticker_historical_trades_client_type(ticker, _max_workers=10)` | Return a ticker's daily retail/institutional trading breakdown. |
+| `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code. |
 | `get_index_companies(index, thirty_days_history=False)` | Return index-constituent quotes and optional recent closing history. |
-| `get_ticker_historical_shareholders(ticker, _max_workers=10)` | Return published shareholders across a ticker's available trading dates. |
-| `get_ticker_historical_market_caps(ticker, _max_workers=10)` | Calculate daily official closing price times historical shares. |
+| `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code. |
+| `get_ticker_historical_market_caps(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Calculate daily official closing price times historical shares by exact ticker or instrument code. |
 | `get_tickers(tse, ifb, details=False)` | Discover TSE/IFB tickers from the selected index-constituent sources. |
 | `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Download official TSETMC daily history with a Jalali date index. |
 | `get_index_historical_data(index)` | Return daily levels for an index selected by its exact published name. |
 | `get_indexes_status()` | Discover selected TSE/IFB index names and latest published levels. |
 | `get_supervision_lists()` | Return reasons from TSETMC's selected supervision lists. |
-| `get_ticker_intraday_trades(ticker)` | Return the source's last-session individual trades for a ticker. |
+| `get_ticker_intraday_trades(ticker=None, *, ticker_instrument_code=None)` | Return last-session individual trades by exact ticker or instrument code. |
 | `get_share_changes()` | Return recent TSE/IFB share-count changes published by TSETMC. |
 | `get_price_adjustments()` | Return TSETMC's published TSE/IFB price-adjustment event records. |
 | `get_index_last_intraday_data(index)` | Return the last available day's intraday observations for an index. |
