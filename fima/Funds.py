@@ -839,8 +839,8 @@ def _is_valid_rahkar_nav_response(data) -> bool:
     keys = set(first.keys())
     if "date" not in keys:
         return False
-    # Your Rahkar parser takes the first 5 columns and renames them.
-    # So require date + at least 4 other fields.
+    # Keep this shape check for provider discovery, including asset allocation.
+    # It does not establish the financial meaning of any NAV field.
     return len(keys) >= 5
 
 
@@ -1484,15 +1484,10 @@ def _get_daily_asset_allocation_rahkar(fund_name: str) -> pd.DataFrame:
 
 
 def _get_daily_navs_rahkar(fund_name: str) -> pd.DataFrame:
-    mutual_fund_id = 1
-    fund_website = _get_fund_website_address(fund_name)
-    url = f"https://{fund_website}/api/app/nav/nav-list?MutualFundCompanyID={mutual_fund_id}"
-    response = _request("GET", url)
-    navs = pd.DataFrame(_records(response))
-    navs['date'] = navs['date'].apply(_jalali_str_to_date)
-    navs = navs.iloc[:, :5].copy()
-    navs.columns = ['JDate', 'Subscription', 'Redemption', 'Statistical', 'TotalNAV']
-    return navs
+    raise NotImplementedError(
+        f"Rahkar daily NAV is unavailable for {fund_name} because the source-field meanings are unverified. "
+        "Consult the fund's official NAV report for labeled values."
+    )
 
 
 # NoAvaran
@@ -1885,7 +1880,8 @@ def get_daily_navs(fund_name: str) -> pd.DataFrame:
     NotImplementedError
         If the provider is unsupported or its published identity list cannot
         resolve the requested fund. Market-maker Rayan NAV uses aggregate
-        history rather than an underlying basket.
+        history rather than an underlying basket. Rahkar daily NAV is
+        temporarily unsupported while its source-field meanings are unverified.
     requests.RequestException
         For connection, timeout, certificate, or HTTP errors from a provider.
 

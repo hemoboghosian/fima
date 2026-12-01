@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Raise `NotImplementedError` for Rahkar daily NAV until the source fields'
+  financial meanings can be verified. Rahkar asset allocation remains available.
 - Raise `ValueError` with candidate details when an exact Fipiran fund name
   matches distinct or insufficiently identified catalog rows. Both daily
   history readers check before contacting a fund website and accept equivalent
