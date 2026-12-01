@@ -138,26 +138,32 @@ def get_supervision_lists() -> pd.DataFrame:
 
 
 def _fetch_shareholders_for_date(args):
-    jdate, instrument_code = args
+    jdate, instrument_code, isin = args
     try:
         gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
         url = f"https://cdn.tsetmc.com/api/Shareholder/{instrument_code}/{gdate}"
-        data = pd.DataFrame(requests.get(url, timeout=15).json().get('shareShareholder'))
-        return data
+        rows = requests.get(url, timeout=15).json().get('shareShareholder')
+        data = pd.DataFrame(rows)
     except:
         return None
+    source = f'shareholders for instrument {instrument_code!r} on {jdate}'
+    for row in rows or []:
+        _check_instrument_identity(row, 'cIsin', isin, source)
+    return data
 
 
-def get_ticker_historical_shareholders(ticker: str, _max_workers: int = 10) -> pd.DataFrame:
+def get_ticker_historical_shareholders(ticker: str | None = None, _max_workers: int = 10, *,
+                                      ticker_instrument_code: str | None = None) -> pd.DataFrame:
     """Return published shareholders across a ticker's available trading dates.
 
     Parameters
     ----------
-    ticker : str
-        Required exact Ticker from get_tickers(tse=True, ifb=True). This API
-        resolves a name, not a caller-supplied instrument code.
+    ticker : str, optional
+        Exact Ticker from get_tickers(tse=True, ifb=True), required when no code is supplied.
     _max_workers : int, default 10
         Legacy internal maximum concurrent date requests.
+    ticker_instrument_code : str, optional
+        InstrumentCode as an exact decimal string. Takes precedence over ticker.
 
     Returns
     -------
@@ -170,12 +176,17 @@ def get_ticker_historical_shareholders(ticker: str, _max_workers: int = 10) -> p
 
     Notes
     -----
-    Initial lookup/history failures can propagate; per-date failures are suppressed.
-    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
+    Initial lookup/history failures propagate. Missing or invalid selectors,
+    ambiguous names and missing or contradictory identity fields raise ValueError.
+    Shareholder rows are checked against the selected security's cIsin.
+    See docs/tsetmc.md.
     """
-    instrument_code = _require_instrument_code(ticker)
+    instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
-    args = [(jdate, instrument_code) for jdate in jdates]
+    if not jdates:
+        return pd.DataFrame()
+    identity = _get_history_identity(instrument_code, 'cIsin')
+    args = [(jdate, instrument_code, identity['cIsin']) for jdate in jdates]
 
     with ThreadPoolExecutor(max_workers=_max_workers) as executor: results = list(executor.map(_fetch_shareholders_for_date, args))
 
@@ -207,22 +218,27 @@ def _fetch_client_types_for_date(args):
     try:
         gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
         url = f"https://cdn.tsetmc.com/api/ClientType/GetClientTypeHistory/{instrument_code}/{gdate}"
-        response = requests.get(url, timeout=15).json()
-        df = pd.DataFrame([response['clientType']])
-        return df
+        row = requests.get(url, timeout=15).json()['clientType']
+        data = pd.DataFrame([row])
     except:
         return None
+    if row:
+        _check_instrument_identity(row, 'insCode', instrument_code, f'client types for instrument {instrument_code!r} on {jdate}')
+    return data
 
 
-def get_ticker_historical_trades_client_type(ticker: str, _max_workers: int = 10) -> pd.DataFrame:
+def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_workers: int = 10, *,
+                                            ticker_instrument_code: str | None = None) -> pd.DataFrame:
     """Return a ticker's daily retail/institutional trading breakdown.
 
     Parameters
     ----------
-    ticker : str
-        Required exact Ticker from get_tickers(tse=True, ifb=True); not an ID.
+    ticker : str, optional
+        Exact Ticker from get_tickers(tse=True, ifb=True), required when no code is supplied.
     _max_workers : int, default 10
         Legacy internal maximum concurrent date requests.
+    ticker_instrument_code : str, optional
+        InstrumentCode as an exact decimal string. Takes precedence over ticker.
 
     Returns
     -------
@@ -235,9 +251,10 @@ def get_ticker_historical_trades_client_type(ticker: str, _max_workers: int = 10
 
     Notes
     -----
-    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
+    Missing or invalid selectors, ambiguous names and missing or contradictory
+    instrument codes in returned records raise ValueError. See docs/tsetmc.md.
     """
-    instrument_code = _require_instrument_code(ticker)
+    instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
     args = [(jdate, instrument_code) for jdate in jdates]
 
@@ -268,25 +285,35 @@ def get_ticker_historical_trades_client_type(ticker: str, _max_workers: int = 10
 
 
 def _fetch_shares_no_for_date(args):
-    jdate, instrument_code = args
+    jdate, instrument_code, identity = args
     try:
         gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
         url = f"https://cdn.tsetmc.com/api/Instrument/GetInstrumentHistory/{instrument_code}/{gdate}"
-        data = requests.get(url, timeout=15).json()
-        return jdate, int(data['instrumentHistory']['zTitad'])
+        row = requests.get(url, timeout=15).json()['instrumentHistory']
+        shares = int(row['zTitad'])
     except:
         return jdate, None
+    source = f'share count for instrument {instrument_code!r} on {jdate}'
+    # Instrument history can report a placeholder code alongside the actual instrument identifiers.
+    if row.get('insCode') is not None and str(row['insCode']) != '0':
+        _check_instrument_identity(row, 'insCode', instrument_code, source)
+    for field in ('instrumentID', 'cIsin'):
+        _check_instrument_identity(row, field, identity[field], source)
+    return jdate, shares
 
 
-def get_ticker_historical_market_caps(ticker: str, _max_workers: int = 10) -> pd.DataFrame:
+def get_ticker_historical_market_caps(ticker: str | None = None, _max_workers: int = 10, *,
+                                      ticker_instrument_code: str | None = None) -> pd.DataFrame:
     """Calculate daily official closing price times historical shares.
 
     Parameters
     ----------
-    ticker : str
-        Required exact Ticker from get_tickers(tse=True, ifb=True); not an ID.
+    ticker : str, optional
+        Exact Ticker from get_tickers(tse=True, ifb=True), required when no code is supplied.
     _max_workers : int, default 10
         Legacy internal maximum concurrent share-count requests.
+    ticker_instrument_code : str, optional
+        InstrumentCode as an exact decimal string. Takes precedence over ticker.
 
     Returns
     -------
@@ -299,11 +326,14 @@ def get_ticker_historical_market_caps(ticker: str, _max_workers: int = 10) -> pd
 
     Notes
     -----
-    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
+    Missing or invalid selectors, ambiguous names and missing or contradictory
+    identity fields raise ValueError. Historical share counts are checked
+    against the selected instrument's instrumentID and cIsin. See docs/tsetmc.md.
     """
-    ticker_instrument_code = _require_instrument_code(ticker)
+    ticker_instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     df = get_ticker_historical_data(ticker_instrument_code=ticker_instrument_code)[['ClosingPrice']]
-    date_args = [(jdate, ticker_instrument_code) for jdate in df.index]
+    identity = _get_history_identity(ticker_instrument_code, 'instrumentID', 'cIsin') if len(df) else None
+    date_args = [(jdate, ticker_instrument_code, identity) for jdate in df.index]
 
     with ThreadPoolExecutor(max_workers=_max_workers) as executor:
         results = list(executor.map(_fetch_shares_no_for_date, date_args))
@@ -313,6 +343,32 @@ def get_ticker_historical_market_caps(ticker: str, _max_workers: int = 10) -> pd
 
     df['MarketCap'] = df['NumberOfShares'] * df['ClosingPrice']
     return _public_frame(df)
+
+
+def _check_instrument_identity(row, field, expected, source):
+    observed = row.get(field) if isinstance(row, dict) else None
+    if field == 'insCode':
+        observed = str(observed)
+        valid = observed.isdecimal()
+    else:
+        valid = isinstance(observed, str) and bool(observed.strip())
+    if not valid:
+        raise ValueError(f'TSETMC {source} contains a missing or invalid {field}.')
+    if observed != expected:
+        raise ValueError(f'TSETMC {source} contains mismatched {field} {observed!r}; expected {expected!r}.')
+
+
+def _get_history_identity(instrument_code, *fields):
+    url = f"https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{instrument_code}"
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    row = response.json()['instrumentInfo']
+    source = f'instrument details for instrument {instrument_code!r}'
+    _check_instrument_identity(row, 'insCode', instrument_code, source)
+    for field in fields:
+        if not isinstance(row.get(field), str) or not row[field].strip():
+            raise ValueError(f'TSETMC {source} contains a missing or invalid {field}.')
+    return row
 
 
 def _get_ticker_info_with_instrument_code(instrument_id: int):
@@ -608,20 +664,29 @@ def _find_instrument_code(search_key: str, trade_type: Literal['Ordinary', 'Bloc
     # return ''
 
 
-def _require_instrument_code(ticker: str) -> str:
+def _require_instrument_code(ticker: str | None, ticker_instrument_code: str | None) -> str:
+    if ticker_instrument_code is not None:
+        if (not isinstance(ticker_instrument_code, str)
+                or not ticker_instrument_code.isascii() or not ticker_instrument_code.isdecimal()):
+            raise ValueError('ticker_instrument_code must be a nonempty string of ASCII decimal digits.')
+        return ticker_instrument_code
+    if not isinstance(ticker, str) or not ticker.strip():
+        raise ValueError('Supply a ticker name or ticker_instrument_code.')
     code = _find_instrument_code(ticker)
     if not code:
         raise ValueError(f'TSETMC ticker {ticker!r} was not found.')
     return code
 
 
-def get_ticker_intraday_trades(ticker: str) -> pd.DataFrame:
+def get_ticker_intraday_trades(ticker: str | None = None, *, ticker_instrument_code: str | None = None) -> pd.DataFrame:
     """Return the source's last-session individual trades for a ticker.
 
     Parameters
     ----------
-    ticker : str
-        Required exact Ticker from get_tickers(tse=True, ifb=True); not an ID.
+    ticker : str, optional
+        Exact Ticker from get_tickers(tse=True, ifb=True), required when no code is supplied.
+    ticker_instrument_code : str, optional
+        InstrumentCode as an exact decimal string. Takes precedence over ticker.
 
     Returns
     -------
@@ -633,12 +698,19 @@ def get_ticker_intraday_trades(ticker: str) -> pd.DataFrame:
 
     Notes
     -----
-    Request/JSON/schema errors propagate. Missing or ambiguous exact tickers
-    raise ValueError. See docs/tsetmc.md.
+    Request/JSON/schema errors propagate. Missing or invalid selectors and
+    ambiguous names raise ValueError, as does a contradictory code in a trade
+    row. When TSETMC returns null codes, the rows have no independent instrument
+    identifier. See docs/tsetmc.md.
     """
-    ticker_instrument_code = _require_instrument_code(ticker)
+    ticker_instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     url = f"https://cdn.tsetmc.com/api/Trade/GetTrade/{ticker_instrument_code}"
-    ticker_intraday_trades = pd.DataFrame(requests.get(url, timeout=15).json()['trade'])
+    records = requests.get(url, timeout=15).json()['trade']
+    source = f'intraday trades for instrument {ticker_instrument_code!r}'
+    for row in records:
+        if row.get('insCode') is not None:
+            _check_instrument_identity(row, 'insCode', ticker_instrument_code, source)
+    ticker_intraday_trades = pd.DataFrame(records)
     ticker_intraday_trades.drop(['insCode', 'dEven', 'qTitNgJ', 'iSensVarP', 'pPhSeaCotJ', 'pPbSeaCotJ',
                                  'iAnuTran', 'xqVarPJDrPRf'], axis=1, inplace=True)
     ticker_intraday_trades.rename(columns={'nTran': 'TradeNumber', 'hEven': 'Time', 'qTitTran': 'TradeVolume', 'pTran':

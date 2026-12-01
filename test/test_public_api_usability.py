@@ -20,6 +20,7 @@ from test.test_ifb_yields import page as ifb_ytm_page, provider as ifb_ytm_provi
 from test.test_imf import source as imf_source
 from test.test_kilid import install as kilid_install, page, Response
 from test.test_tgju import provider as tgju_provider
+from test.test_tsetmc_identity import FIRST, SECOND, SEARCH_URL, history_provider
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,6 +214,23 @@ def test_stock_discovery_and_corrected_as_of_example(monkeypatch):
     result = run_example('docs/tsetmc-adjustment.md', 'raw.index <=')
     assert result['as_of'].index.tolist() == ['1403-12-28', '1403-12-29']
     assert result['as_of'].AdjustmentFactor.tolist() == [.5, 1.]
+
+
+def test_tsetmc_instrument_selection_example(monkeypatch, history_provider):
+    _, get = history_provider
+    substitute(monkeypatch, 'get_tickers', pd.DataFrame({
+        'Ticker': ['فملی', 'فملی'], 'InstrumentCode': [FIRST, SECOND],
+    }))
+    monkeypatch.setattr('builtins.input', lambda prompt: SECOND)
+
+    result = run_example('docs/tsetmc.md', 'candidates = tickers.loc')
+
+    assert result['code'] == SECOND
+    assert result['trades'].Price.tolist() == [372]
+    assert result['market_caps'].MarketCap.tolist() == [13690000]
+    assert result['shareholders'].NumberOfShares.tolist() == [740]
+    assert result['client_types'].RetailBuyVolume.tolist() == [370]
+    assert all(not call.args[0].startswith(SEARCH_URL) for call in get.call_args_list)
 
 
 def test_index_discovery_tuple_example(monkeypatch):
