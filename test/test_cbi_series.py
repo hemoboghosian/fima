@@ -95,7 +95,7 @@ def provider(monkeypatch):
             currencies = state['currencies'] or [('USD', 'US Dollar')]
             text = xml(currencies, state['dates'], offset)
         response = requests.Response()
-        response.status_code = 200
+        response.status_code = state.get('status', 200)
         response.url = url
         response._content = text.encode('utf-8')
         return response
@@ -149,6 +149,80 @@ def test_monthly_failure_never_returns_partial(provider, broken):
     provider['monthly'] = broken
     with pytest.raises(RuntimeError, match='1361'):
         CBI.get_cbi_inflation_rates()
+
+
+@pytest.mark.parametrize('source', ['exchange', 'ets'])
+def test_currency_catalog_preserves_selector_order_and_fields(provider, source):
+    if source == 'exchange':
+        provider['advanced'] = advanced().replace(
+            '<td>LKR</td><td>روپیه سریلانکا', '<td>IDR1000</td><td>يک هزار روپیه اندونزی')
+        result = CBI.get_cbi_currencies()
+        expected = [
+            ('USD', 'USD', 'دلار آمریکا', 'دلار آمريکا', 1),
+            ('JPY100', 'JPY', 'ین ژاپن', 'یکصد ین ژاپن', 100),
+            ('IDR1000', 'IDR', 'روپیه اندونزی', 'يک هزار روپیه اندونزی', 1000),
+        ]
+        url = CBI._EXCHANGE_URL
+    else:
+        result = CBI.get_cbi_currencies('ets')
+        expected = [
+            ('USD', 'USD', 'دلار آمریکا', 'یک دلار آمریکا', 1),
+            ('JPY', 'JPY', 'ین ژاپن', 'یکصد ین ژاپن', 100),
+            ('LKR', 'LKR', 'روپیه سریلانکا', 'ده روپیه سریلانکا', 10),
+        ]
+        url = CBI._ETS_URL
+    assert provider['calls'] == [('get', url, {'timeout': CBI._TIMEOUT})]
+    assert result.columns.tolist() == [
+        'SelectorCode', 'BaseCurrencyCode', 'CurrencyName', 'SelectorLabel', 'SelectorUnit']
+    assert list(result.itertuples(index=False, name=None)) == expected
+
+
+def test_catalog_base_code_selects_history_with_different_export_code_and_unit(provider):
+    catalog = CBI.get_cbi_currencies('exchange').set_index('BaseCurrencyCode')
+    assert catalog.loc['LKR', ['SelectorCode', 'SelectorUnit']].tolist() == ['LKR', 1]
+    base_code = catalog.loc['LKR'].name
+    provider['currencies'] = [('LKR10', 'Sri Lanka Rupee')]
+    result = CBI.get_cbi_exchange_rates(
+        currency=base_code, start_date='1405-07-25', end_date='1405-07-27', jalali=True)
+    assert result.CurrencyCode.tolist() == ['LKR10', 'LKR10']
+    assert result.CurrencyUnit.tolist() == [10, 10]
+    assert result.ExchangeRate.tolist() == [101.0, 100.0]
+    assert result.JalaliDate.tolist() == ['1405-07-25', '1405-07-27']
+
+
+@pytest.mark.parametrize('source', ['EXCHANGE', 'normal', '', None, [], 1])
+def test_invalid_catalog_source_before_network(provider, source):
+    with pytest.raises(ValueError, match="source must be 'exchange' or 'ets'"):
+        CBI.get_cbi_currencies(source)
+    assert provider['calls'] == []
+
+
+@pytest.mark.parametrize('html, message', [
+    ('<html></html>', 'catalog table is missing'),
+    (advanced().replace('type="checkbox"', 'type="radio"'), 'unexpected row structure'),
+    (advanced().replace('JPY100', 'invalid'), 'malformed currency code'),
+    (advanced().replace('JPY100', 'USD'), 'empty or ambiguous'),
+    (advanced().replace('JPY100', 'USD100'), 'empty or ambiguous'),
+    (advanced(ets=True).replace('ده روپیه', 'روپیه'), 'unsupported currency denomination'),
+])
+def test_invalid_currency_catalog_uses_shared_validation(provider, html, message):
+    provider['advanced'] = html
+    with pytest.raises(RuntimeError, match=message) as error:
+        CBI.get_cbi_currencies('ets' if 'etsratesadv' in html else 'exchange')
+    assert isinstance(error.value.__cause__, ValueError)
+    assert [method for method, *_ in provider['calls']] == ['get']
+
+
+@pytest.mark.parametrize('cause', [requests.HTTPError, requests.exceptions.SSLError])
+def test_currency_catalog_transport_errors(provider, cause):
+    if cause is requests.HTTPError:
+        provider['status'] = 503
+    else:
+        provider['error'] = cause('certificate verification failed')
+    with pytest.raises(RuntimeError, match='Unable to discover CBI ETS rates') as error:
+        CBI.get_cbi_currencies('ets')
+    assert isinstance(error.value.__cause__, cause)
+    assert provider['calls'] == [('get', CBI._ETS_URL, {'timeout': CBI._TIMEOUT})]
 
 
 def test_exchange_bounded_xml_history_dates_units_and_not_summary(provider):
@@ -237,7 +311,7 @@ def test_invalid_transaction_and_unknown_currency(provider):
 
 def test_all_public_exports_and_signatures():
     names = {'get_cbi_policy_rates', 'get_cbi_inflation_rates', 'get_cbi_exchange_rates',
-             'get_cbi_ets_rates', 'get_cbi_monetary_aggregates'}
+             'get_cbi_ets_rates', 'get_cbi_currencies', 'get_cbi_monetary_aggregates'}
     assert set(CBI.__all__) == names
     for name in names:
         assert getattr(fima, name) is getattr(CBI, name)

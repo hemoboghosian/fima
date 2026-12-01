@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `get_cbi_currencies()` to list the separate CBI exchange and ETS
+  historical selectors, with base codes, labels and selector denominations.
 - Add `get_ifb_bond_yield_instruments()` to list the historical IFB YTM
   selector with exact string IDs. History errors report candidate IDs when a
   ticker is ambiguous and point callers to the catalog.

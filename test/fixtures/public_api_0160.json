@@ -74,6 +74,7 @@
   "get_tgju_instrument_details": {"module": "fima.TGJU", "parameters": [["instrument", "POSITIONAL_OR_KEYWORD", "<class 'inspect._empty'>"], ["category", "POSITIONAL_OR_KEYWORD", "None"]]},
   "get_cbi_policy_rates": {"module": "fima.CBI", "parameters": []},
   "get_cbi_inflation_rates": {"module": "fima.CBI", "parameters": [["frequency", "POSITIONAL_OR_KEYWORD", "'monthly'"]]},
+  "get_cbi_currencies": {"module": "fima.CBI", "parameters": [["source", "POSITIONAL_OR_KEYWORD", "'exchange'"]]},
   "get_cbi_exchange_rates": {"module": "fima.CBI", "parameters": [["currency", "POSITIONAL_OR_KEYWORD", "None"], ["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"], ["jalali", "KEYWORD_ONLY", "False"]]},
   "get_cbi_ets_rates": {"module": "fima.CBI", "parameters": [["currency", "POSITIONAL_OR_KEYWORD", "None"], ["transaction_type", "POSITIONAL_OR_KEYWORD", "'all'"], ["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"], ["jalali", "KEYWORD_ONLY", "False"]]},
   "get_kilid_areas": {"module": "fima.KILID", "parameters": [["area", "POSITIONAL_OR_KEYWORD", "None"]]},
