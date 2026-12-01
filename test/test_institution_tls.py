@@ -1,6 +1,7 @@
 import io
 import json
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -226,9 +227,15 @@ def test_real_https_requires_trust_and_matching_hostname(
         institutions._get_json("missing", {}, timeout=3)
     with pytest.raises(requests.exceptions.InvalidSchema, match="http://localhost"):
         institutions._get_json("downgrade", {}, timeout=3)
-    # The same trusted certificate is valid for localhost, but not its IP address.
-    # Windows truststore can report a chain error when both checks fail.
-    monkeypatch.setattr(institutions, "_BASE_URL", f"https://127.0.0.1:{port}/")
+    resolve = socket.getaddrinfo
+
+    def resolve_test_host(host, *args, **kwargs):
+        return resolve("127.0.0.1" if host == "wrong-host.invalid" else host, *args, **kwargs)
+
+    # Keep the server and trust material fixed while changing the DNS hostname.
+    # Windows truststore can surface its original system-root error on mismatch.
+    monkeypatch.setattr(socket, "getaddrinfo", resolve_test_host)
+    monkeypatch.setattr(institutions, "_BASE_URL", f"https://wrong-host.invalid:{port}/")
     with pytest.raises(requests.exceptions.SSLError):
         institutions._get_json("institutes", {}, timeout=3)
 
