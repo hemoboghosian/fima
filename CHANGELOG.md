@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use the full underlying ticker for option metadata and history. Fetch option
+  watch and chain analytics by the underlying instrument code when available,
+  and reject ambiguous ticker matches and contradictory instrument IDs.
 - Reject ambiguous exact TSETMC ticker matches and report the candidate
   instrument codes. Verify each daily price row against the requested code.
   An empty instrument search returns `None` from `get_ticker_historical_data`.

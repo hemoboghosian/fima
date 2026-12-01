@@ -35,13 +35,14 @@ def _option_market_records(data):
     if not isinstance(data, list):
         raise ValueError('TSETMC option market response must be a list of records.')
     frame = pd.DataFrame(data) if data else pd.DataFrame(columns=list(mapping))
-    missing = set(mapping) - set(frame)
+    missing = set(mapping) - set(frame) - {'uaInsCode'}
     if missing:
         raise ValueError(f'TSETMC option market response missing fields: {sorted(missing)}')
-    frame = frame[list(mapping)].rename(columns=mapping)
-    for column in frame:
+    frame = frame.reindex(columns=list(mapping)).rename(columns=mapping)
+    for source, column in mapping.items():
         if column.startswith('InstrumentCode'):
-            frame[column] = identifier_series(frame[column])
+            # Use the raw IDs before pandas can round a nullable numeric code.
+            frame[column] = identifier_series(pd.Series([row.get(source) for row in data], dtype=object))
         elif not column.startswith(('Ticker', 'Name', 'BeginDate', 'EndDate')):
             frame[column] = number_series(frame[column])
     return frame
@@ -252,29 +253,28 @@ def calculate_rho(s, k, t, r_f, sigma, option_type: str) -> float:
     return None
 
 
-def ticker_info(ticker: str, j_date: bool = True) -> pd.DataFrame:
-    """Return option metadata and last prices for an exact option ticker.
+def _require_ticker_code(ticker):
+    if not isinstance(ticker, str) or not ticker.strip():
+        raise ValueError(f'TSETMC requires a ticker to resolve an instrument code: {ticker!r}.')
+    code = _find_instrument_code(search_key=ticker, trade_type='Ordinary')
+    if not code:
+        raise ValueError(f'TSETMC ticker {ticker!r} was not found.')
+    return code
 
-    The seven columns are UnderlyingTicker, StrikePrice, MaturityJalaliDate
-    (or MaturityGregorianDate when ``j_date=False``), DaysToMaturity,
-    OptionType, LastPrice and UnderlyingLastPrice. Prices remain source rials.
-    Request/HTTP and JSON errors propagate; invalid provider option names raise
-    ValueError. The restored date selector does not restore the pre-0.4 full
-    market-watch row; use ``download_market_watch(stack='Vertical')`` for that.
 
-    Usage
-    -----
-    ticker is required; select CallTicker/PutTicker from a chain or Ticker from
-    a Vertical watch. j_date defaults True and selects the output calendar only.
-    This is option metadata, unlike IFB get_ticker_info.
-    """
-    ticker_info_df = pd.DataFrame(columns=['UATicker', 'StrikePrice', 'MaturityDate', 'DaysToMaturity', 'Type'], index=[0])
-    ticker_instrument_code = _find_instrument_code(search_key=ticker, trade_type='Ordinary')
-    ticker_info_url = f"https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{ticker_instrument_code}"
-    response = requests.get(url=ticker_info_url, timeout=30)
+def _validate_instrument_code(record, code, source):
+    if 'insCode' in record and str(record['insCode']) != code:
+        raise ValueError(f'TSETMC {source} for instrument {code!r} contains mismatched insCode {record["insCode"]!r}.')
+
+
+def _option_contract(ticker):
+    code = _require_ticker_code(ticker)
+    url = f'https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{code}'
+    response = requests.get(url, timeout=30)
     response.raise_for_status()
-    instrument_code_info = response.json()['instrumentInfo']
-    name = instrument_code_info['lVal30']
+    instrument = response.json()['instrumentInfo']
+    _validate_instrument_code(instrument, code, 'instrument info')
+    name = instrument['lVal30']
     try:
         header, strike, expiry = name.rsplit('-', 2)
         kind, underlying = header.split(maxsplit=1)
@@ -285,29 +285,52 @@ def ticker_info(ticker: str, j_date: bool = True) -> pd.DataFrame:
             raise ValueError('Missing expiry')
         maturity_date = jd.date(*map(int, maturity.split('-')))
         strike_price = int(strike)
-    except (ValueError, IndexError) as error:
+    except (AttributeError, ValueError, IndexError) as error:
         raise ValueError(f'Invalid TSETMC option instrument name: {name!r}') from error
-    ticker_info_df.loc[0, 'UATicker'] = underlying.strip()
-    ticker_info_df.loc[0, 'StrikePrice'] = strike_price
-    ticker_info_df.loc[0, 'MaturityDate'] = maturity_date
-    ticker_info_df.loc[0, 'DaysToMaturity'] = (ticker_info_df.loc[0, 'MaturityDate'] - jd.date.today()).days
-    ticker_info_df.loc[0, 'Type'] = 'Call' if kind[-1] == 'خ' else 'Put'
+    underlying = underlying.strip()
+    option_type = 'Call' if kind[-1] == 'خ' else 'Put'
+    return code, _require_ticker_code(underlying), underlying, strike_price, maturity_date, option_type
 
-    ticker_instrument_info_url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceInfo/{ticker_instrument_code}"
-    response = requests.get(ticker_instrument_info_url, timeout=30)
+
+def _option_last_price(code):
+    url = f'https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceInfo/{code}'
+    response = requests.get(url, timeout=30)
     response.raise_for_status()
-    ticker_instrument_info = response.json()['closingPriceInfo']
-    ticker_info_df.loc[0, 'LastPrice'] = ticker_instrument_info['pDrCotVal']
+    quote = response.json()['closingPriceInfo']
+    # GetClosingPriceInfo uses zero when it has no top-level instrument code.
+    if str(quote.get('insCode')) != '0':
+        _validate_instrument_code(quote, code, 'price snapshot')
+    if isinstance(quote.get('instrument'), dict):
+        _validate_instrument_code(quote['instrument'], code, 'price snapshot')
+    return quote['pDrCotVal']
 
-    ua_ticker_instrument_code = _find_instrument_code(search_key=ticker_info_df.loc[0, 'UATicker'], trade_type='Ordinary')
-    ua_ticker_instrument_info_url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceInfo/{ua_ticker_instrument_code}"
-    response = requests.get(ua_ticker_instrument_info_url, timeout=30)
-    response.raise_for_status()
-    ua_ticker_instrument_info = response.json()['closingPriceInfo']
-    ticker_info_df.loc[0, 'LastPrice-UA'] = ua_ticker_instrument_info['pDrCotVal']
 
-    if not j_date:
-        ticker_info_df['MaturityDate'] = ticker_info_df['MaturityDate'].map(lambda date: date.togregorian())
+def ticker_info(ticker: str, j_date: bool = True) -> pd.DataFrame:
+    """Return option metadata and last prices for an exact option ticker.
+
+    The seven columns are UnderlyingTicker, StrikePrice, MaturityJalaliDate
+    (or MaturityGregorianDate when ``j_date=False``), DaysToMaturity,
+    OptionType, LastPrice and UnderlyingLastPrice. Prices remain source rials.
+    The complete underlying ticker in the contract name must resolve to one
+    instrument. Missing or ambiguous tickers, invalid contract names and
+    contradictory instrument codes raise ValueError. Request/JSON errors propagate.
+
+    Usage
+    -----
+    ticker is required; select CallTicker/PutTicker from a chain or Ticker from
+    a Vertical watch. j_date defaults True and selects the output calendar only.
+    Use ``download_market_watch(stack='Vertical')`` for the full watch row.
+    """
+    code, ua_code, underlying, strike, maturity, option_type = _option_contract(ticker)
+    ticker_info_df = pd.DataFrame([{
+        'UATicker': underlying,
+        'StrikePrice': strike,
+        'MaturityDate': maturity if j_date else maturity.togregorian(),
+        'DaysToMaturity': (maturity - jd.date.today()).days,
+        'Type': option_type,
+    }], dtype=object)
+    ticker_info_df.loc[0, 'LastPrice'] = _option_last_price(code)
+    ticker_info_df.loc[0, 'LastPrice-UA'] = _option_last_price(ua_code)
     return _option_frame(ticker_info_df, j_date)
 
 
@@ -792,8 +815,11 @@ def download_historical_data(ticker: str, start_date: str | None = None, end_dat
 
     Returns two frames with JalaliDate strings, TransactionCount, TradeVolume,
     TradeValue and distinct opening/low/high/last/closing prices. Prices/value
-    remain in source rial units. HTTP errors propagate; unavailable history
-    retains the legacy (None, None) result. Bounds are inclusive and independent.
+    remain in source rial units. The underlying is resolved from the complete
+    contract name, as in ticker_info. An unresolvable identity or a contradictory
+    instrument code raises ValueError. HTTP errors propagate. An empty source
+    history retains the legacy (None, None) result. Bounds are inclusive and
+    independent.
 
     Usage
     -----
@@ -804,11 +830,7 @@ def download_historical_data(ticker: str, start_date: str | None = None, end_dat
     are raw; reversed bounds yield empty filtered frames when source histories
     exist.
     """
-    code = _find_instrument_code(search_key=ticker, trade_type='Ordinary')
-    info = requests.get(f'https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{code}', timeout=30)
-    info.raise_for_status()
-    underlying = info.json()['instrumentInfo']['lVal30'].split('-')[0].split(' ')[1]
-    ua_code = _find_instrument_code(search_key=underlying, trade_type='Ordinary')
+    code, ua_code, *_ = _option_contract(ticker)
     mapping = {'dEven': 'GregorianDate', 'zTotTran': 'TransactionCount', 'qTotTran5J': 'TradeVolume',
                'qTotCap': 'TradeValue', 'priceMin': 'LowPrice', 'priceMax': 'HighPrice',
                'priceFirst': 'OpeningPrice', 'pDrCotVal': 'LastPrice', 'pClosing': 'ClosingPrice'}
@@ -817,9 +839,14 @@ def download_historical_data(ticker: str, start_date: str | None = None, end_dat
     for instrument in (code, ua_code):
         response = requests.get(f'https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/{instrument}/0', timeout=30)
         response.raise_for_status()
-        frame = pd.DataFrame(response.json()['closingPriceDaily'])
-        if frame.empty:
+        records = response.json()['closingPriceDaily']
+        if not isinstance(records, list):
+            raise ValueError('TSETMC closingPriceDaily must be a list of daily records.')
+        if not records:
             return None, None
+        for row in records:
+            _validate_instrument_code(row, instrument, 'daily history')
+        frame = pd.DataFrame(records)
         frame = frame[list(mapping)].rename(columns=mapping)
         dates = pd.to_datetime(frame.pop('GregorianDate').astype(str), format='%Y%m%d')
         frame.insert(0, 'JalaliDate', dates.map(lambda date: jd.date.fromgregorian(date=date.date()).isoformat()))
@@ -832,14 +859,31 @@ def download_historical_data(ticker: str, start_date: str | None = None, end_dat
     return tuple(frames)
 
 
+def _market_underlying_histories(frame):
+    histories = {}
+    result = []
+    for ticker, code in frame[['Ticker-UA', 'InstrumentCode-UA']].itertuples(index=False, name=None):
+        if pd.isna(code):
+            code = _require_ticker_code(ticker)
+        elif not code.isdecimal() or not code.strip('0'):
+            raise ValueError(f'TSETMC option market row for {ticker!r} has invalid uaInsCode {code!r}.')
+        if code not in histories:
+            history = get_ticker_historical_data(ticker_instrument_code=code)
+            histories[code] = history.reset_index()[['JalaliDate', 'ClosingPrice']]
+        result.append(histories[code])
+    return result
+
+
 def download_chain_contracts(underlying_ticker: str, j_date: bool = True, bsm: bool = False, greeks: bool = False,
                              implied_volatility: bool = False) -> pd.DataFrame:
     """Return the current option chain for an exact underlying ticker.
 
     ``j_date`` selects Jalali string or Gregorian datetime event dates. Optional
-    analytics use the underlying history. An unmatched ticker returns an empty
-    table. Request/HTTP, JSON, schema and analytical errors propagate instead
-    of returning ``None``. Prices and trade values retain provider rial units.
+    analytics use each row's underlying instrument code, or a unique exact ticker
+    match if the code is missing. Unresolvable or contradictory identities raise
+    ValueError. An unmatched ticker returns an empty table. Request/HTTP, JSON,
+    schema and analytical errors propagate. Prices and trade values retain
+    provider rial units.
     CallStatus/PutStatus use underlying last price and strike; missing, nonfinite
     or nonpositive inputs give pd.NA (unknown), with object dtype retained.
 
@@ -898,16 +942,7 @@ def download_chain_contracts(underlying_ticker: str, j_date: bool = True, bsm: b
 
 
     if bsm or greeks or implied_volatility:
-        ua_historical_data = pd.DataFrame(columns=['JalaliDate', 'ClosingPrice'])
-        if not chain_contracts.empty:
-            print(f'Downloading {underlying_ticker} historical data...')
-            ua_historical_data = get_ticker_historical_data(
-                ticker=underlying_ticker).reset_index().loc[:, ['JalaliDate', 'ClosingPrice']].copy()
-            print(f'Historical data downloaded for {underlying_ticker}.')
-
-        chain_contracts['HistoricalData-UA'] = None
-        for index, row in chain_contracts.iterrows():
-            chain_contracts.at[index, 'HistoricalData-UA'] = ua_historical_data.copy()
+        chain_contracts['HistoricalData-UA'] = _market_underlying_histories(chain_contracts)
         ua_chain_contracts_columns.append('HistoricalData-UA')
 
         call_chain_contracts = chain_contracts.loc[:, call_chain_contracts_columns + ua_chain_contracts_columns].copy()
@@ -972,7 +1007,9 @@ def download_market_watch(market: str = 'All', stack: str = 'Horizontal', j_date
 
     ``stack='Horizontal'`` pairs Call/Put columns; ``Vertical`` returns one row
     per side with ``OptionType``. ``j_date`` selects Jalali string or Gregorian
-    datetime event dates. Optional analytics use the underlying history.
+    datetime event dates. Optional analytics use each row's underlying instrument
+    code, or a unique exact ticker match if the code is missing. Unresolvable or
+    contradictory identities raise ValueError.
     Request/HTTP, JSON, schema and analytical errors propagate; a valid empty
     provider list returns an empty table. Prices/values retain source rial units.
     Status is last-price moneyness, not trading permission. Missing, nonfinite
@@ -1039,18 +1076,7 @@ def download_market_watch(market: str = 'All', stack: str = 'Horizontal', j_date
 
 
     if bsm or greeks or implied_volatility:
-        uas_historical_data = {}
-        all_uas = all_options_market_watch[['Ticker-UA']].drop_duplicates().rename(columns={'Ticker-UA': 'Ticker'})
-        print('Starting to download historical data for all tickers...')
-        for ua in all_uas['Ticker']:
-            print(f'Downloading {ua} historical data...')
-            uas_historical_data[ua] = get_ticker_historical_data(
-                ticker=ua).reset_index().loc[:, ['JalaliDate', 'ClosingPrice']].copy()
-        print('Historical data downloaded for all underlying assets.')
-
-        all_options_market_watch['HistoricalData-UA'] = None
-        for index, row in all_options_market_watch.iterrows():
-            all_options_market_watch.at[index, 'HistoricalData-UA'] = uas_historical_data[row['Ticker-UA']].copy()
+        all_options_market_watch['HistoricalData-UA'] = _market_underlying_histories(all_options_market_watch)
         ua_market_watch_columns.append('HistoricalData-UA')
 
         call_options_market_watch = all_options_market_watch.loc[:, call_options_market_watch_columns + ua_market_watch_columns].copy()
