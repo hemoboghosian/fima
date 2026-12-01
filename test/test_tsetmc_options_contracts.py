@@ -10,7 +10,7 @@ import fima.Options as opt
 
 
 def response(data):
-    return SimpleNamespace(json=lambda: data, raise_for_status=lambda: None)
+    return SimpleNamespace(status_code=200, json=lambda: data, raise_for_status=lambda: None)
 
 
 def daily():

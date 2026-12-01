@@ -587,9 +587,36 @@ to find the exact ticker and IFB instrument ID for the history API.
 The five `get_ifb_*_index_historical_data()` functions take no arguments and return
 `IndexValue`, `GregorianDate`, `JalaliDate`. They respectively select equal-weight
 total, equal-weight price, price, total and total-sukuk indices. Source ordering
-is retained; sort dates before analysis. No date filter or independent archive
-completeness contract exists. Legacy network/JSON/key/shape/value failures return
-an empty, possibly columnless frame. An empty result does not certify no data.
+is retained. Sort dates before analysis. Results contain only published levels
+and dates.
+
+`frame.attrs["Retrieval"]["Status"]` is `Success` for a populated response,
+`Empty` for a valid empty series, or `Failed` for a request or response failure.
+The first four endpoints return the series in `d` (`{"d": []}` when empty).
+The total sukuk endpoint wraps the selected first series in `d` (`{"d": [[]]}`
+when empty). Successful empty frames retain the three index columns.
+
+A failure returns the legacy columnless frame and emits one `RuntimeWarning`
+naming the reader and the failure. Inspect `FailureReason` in the same metadata
+for a short reason such as `HTTP 503`, `invalid JSON`, or `invalid index record`.
+Market observations remain unknown when retrieval fails.
+
+```python
+from fima import get_ifb_total_sukuk_index_historical_data
+
+index_history = get_ifb_total_sukuk_index_historical_data()
+retrieval = index_history.attrs["Retrieval"]
+if retrieval["Status"] == "Failed":
+    print("Retry the index request:", retrieval["FailureReason"])
+elif retrieval["Status"] == "Empty":
+    print("IFB returned a valid empty series.")
+else:
+    print(index_history.sort_values("GregorianDate").tail())
+```
+
+These diagnostics describe the original request's outcome. Establish historical
+archive completeness separately. Preserve missing dates as gaps. Some pandas
+transformations, serialization formats and exports may drop `DataFrame.attrs`.
 
 `get_sukuk_daily_trades_based_on_bs()` gives `TradeSide` Buyer/Seller and sector
 amounts `Government/CentralBank/Funds/Banks/Others`.

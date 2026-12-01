@@ -124,10 +124,11 @@ transfer, and `Coverage` describes available history. See the
 
 There is no universal ordering/failure policy across older adapters. TSETMC raw
 history and IFB legacy index history preserve source order; sort explicitly before
-returns/rolling calculations. Legacy IFB index failures can return empty frames,
-bond snapshots can print/return None, and TSETMC per-date shareholder/client failures
-can omit dates. An empty/missing observation is not automatically an empty market
-or a verified complete history. Provider guides and docstrings state each contract.
+returns/rolling calculations. TSETMC shareholder and client-type histories
+and legacy IFB index histories warn on retrieval failure and record outcomes
+in `attrs["Retrieval"]`. Bond snapshots can print/return None. Read the
+[TSETMC guide](tsetmc.md) and [IFB guide](ifb.md) for the applicable status
+and empty-frame contracts before interpreting missing observations.
 
 BSM uses continuous discounting; annual decimal scale alone does not establish
 compounding equivalence. Options convenience functions pass the default IFB

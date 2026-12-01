@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Report per-date retrieval outcomes in TSETMC shareholder and client-type
+  histories. One warning identifies omissions and DataFrame metadata lists
+  the affected trading dates.
+- Distinguish successful empty results from source failures in the five legacy
+  IFB index histories. Failures warn and retain the columnless empty frame.
 - Warn when Options market or stack selectors are unsupported. The watch
   still falls back to `All` or `Horizontal`, respectively. Underlying asset
   discovery applies the market selector only when it downloads a watch.

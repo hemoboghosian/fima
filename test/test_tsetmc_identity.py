@@ -341,9 +341,11 @@ def test_per_date_transport_failure_preserves_missing_observation(history_provid
     routes, _ = history_provider
     path, field = READERS[reader]
     routes[f'{BASE_URL}{path}/{FIRST}/{DAY}'] = HTTPError('503')
-    result = reader(ticker_instrument_code=FIRST)
     if field == 'instrumentHistory':
+        result = reader(ticker_instrument_code=FIRST)
         assert result.ClosingPrice.tolist() == [100]
         assert result[['NumberOfShares', 'MarketCap']].isna().all().all()
     else:
+        with pytest.warns(RuntimeWarning, match=rf'{reader.__name__}.*1 of 1'):
+            result = reader(ticker_instrument_code=FIRST)
         assert result.empty

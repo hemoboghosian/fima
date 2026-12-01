@@ -164,7 +164,7 @@ def test_ime_option_timestamp_and_numeric_ids(monkeypatch):
 def test_ifb_indexes_share_date_and_level_contract(monkeypatch, function):
     values = [[pd.Timestamp("2026-10-17").timestamp() * 1000, "1,234"]]
     payload = [values] if function is ifb.get_ifb_total_sukuk_index_historical_data else values
-    monkeypatch.setattr(ifb.requests, "post", lambda *a, **k: SimpleNamespace(json=lambda: {"d": payload}))
+    monkeypatch.setattr(ifb.requests, "post", lambda *a, **k: SimpleNamespace(status_code=200, json=lambda: {"d": payload}))
     result = function()
     assert result.iloc[0].IndexValue == 1234
     assert result.iloc[0].JalaliDate == "1405-07-25"

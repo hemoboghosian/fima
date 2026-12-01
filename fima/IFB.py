@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from io import StringIO
 import jdatetime as jd
 import re, json, html, time, requests, threading
+import warnings
 from urllib.parse import urljoin, urlparse
 from typing import Tuple
 from concurrent.futures import ThreadPoolExecutor
@@ -152,9 +153,6 @@ def _public_frame(frame):
              'StartDate': 'StartJalaliDate', 'EndDate': 'EndJalaliDate',
              'ActivityStartDate': 'ActivityStartJalaliDate', 'LicenseExpiryDate': 'LicenseExpiryJalaliDate',
              'IssueDate': 'IssueJalaliDate', 'PaymentDate': 'PaymentJalaliDate'}
-    for name in ('EquallyWeightedTotalIndex', 'EquallyWeightedPriceIndex', 'PriceIndex', 'TotalIndex', 'TotalSukukIndex'):
-        if name in frame:
-            names[name] = 'IndexValue'
     result = frame.rename(columns=names).copy()
     for column in result:
         if column.endswith('JalaliDate'):
@@ -614,34 +612,90 @@ def get_all_bonds_with_coupons(deprecated: bool = True) -> pd.DataFrame | None:
     return _public_frame(bonds_with_coupons)
 
 
+def _fetch_ifb_index_history(method, nested):
+    url = f'https://ifb.ir/HistoricalInstrumentData.asmx/{method}'
+    headers = {"Content-Type": "application/json; charset=utf-8",
+               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
+               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
+    try:
+        response = requests.post(url, headers=headers, timeout=30)
+    except requests.Timeout:
+        return None, 'request timed out'
+    except requests.RequestException as error:
+        return None, f'transport failure ({type(error).__name__})'
+    if not 200 <= response.status_code < 300:
+        return None, f'HTTP {response.status_code}'
+    try:
+        payload = response.json()
+    except ValueError:
+        return None, 'invalid JSON'
+    if not isinstance(payload, dict):
+        return None, 'invalid result structure'
+    if (any(payload.get(key) for key in ('ExceptionType', 'StackTrace', 'error', 'Error'))
+            or payload.get('success') is False or payload.get('Success') is False):
+        return None, 'source reported an error'
+    if 'd' not in payload:
+        return None, 'missing result member d'
+
+    rows = payload['d']
+    if not isinstance(rows, list):
+        return None, 'invalid result structure'
+    if nested:
+        # The total sukuk endpoint wraps the selected first chart series in d.
+        if not rows or any(not isinstance(series, list) for series in rows):
+            return None, 'invalid result structure'
+        rows = rows[0]
+    if any(not isinstance(row, list) or len(row) != 2 or
+           any(type(value) not in (int, float, str) for value in row) for row in rows):
+        return None, 'invalid index record'
+
+    raw = pd.DataFrame(rows, columns=['Timestamp', 'IndexValue'], dtype=object)
+    try:
+        timestamps = number_series(raw['Timestamp'])
+        levels = number_series(raw['IndexValue'])
+        if not (np.isfinite(timestamps).all() and np.isfinite(levels).all()):
+            return None, 'invalid index record'
+        dates = gregorian_series(pd.to_datetime(timestamps, unit='ms').dt.date)
+        if dates.isna().any():
+            return None, 'invalid index record'
+    except ValueError:
+        return None, 'invalid index record'
+    return pd.DataFrame({
+        'IndexValue': levels,
+        'GregorianDate': dates,
+        'JalaliDate': dates.dt.date.map(lambda day: jd.date.fromgregorian(date=day).isoformat()),
+    }), None
+
+
+def _ifb_index_history(reader, method, *, nested=False):
+    frame, failure = _fetch_ifb_index_history(method, nested)
+    if failure is None:
+        frame.attrs['Retrieval'] = {'Status': 'Empty' if frame.empty else 'Success'}
+        return frame
+
+    warnings.warn(
+        f'IFB {reader} failed ({failure}) and returned an empty frame with market observations unverified. '
+        'Retry the request.',
+        RuntimeWarning,
+        stacklevel=3,
+    )
+    frame = pd.DataFrame()
+    frame.attrs['Retrieval'] = {'Status': 'Failed', 'FailureReason': failure}
+    return frame
+
+
 def get_ifb_equally_weighted_total_index_historical_data() -> pd.DataFrame:
     """Return the source's available IFB equal-weight total index history.
 
     No arguments or date filter. Returns IndexValue (index level), GregorianDate
     (pandas datetime) and JalaliDate (YYYY-MM-DD string), in provider order.
-    Sort explicitly before time-series calculations. No gaps are filled and no
-    independent archive-completeness guarantee is supplied. Legacy network,
-    JSON/key/shape/value failures return an empty DataFrame without columns;
-    empty output therefore does not prove absent observations. See
+    attrs['Retrieval']['Status'] distinguishes Success, Empty and Failed.
+    Failures emit a RuntimeWarning and return a columnless DataFrame with
+    FailureReason in the retrieval metadata. No gaps are filled. See
     docs/ifb.md#legacy-index-and-sukuk-histories.
     """
-    url = "https://ifb.ir/HistoricalInstrumentData.asmx/getTotalSameWeightIndexHistory"
-
-    headers = {"Content-Type": "application/json; charset=utf-8",
-               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
-               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
-
-    try:
-        response = requests.post(url, headers=headers, timeout=30)
-        result = pd.DataFrame(response.json()["d"], columns=["timestamp", "WeightedIndex"])
-        result["GDate"] = pd.to_datetime(number_series(result["timestamp"]), unit="ms").dt.date
-        result['JDate'] = result['GDate'].apply(lambda gdate: jd.date.fromgregorian(year=gdate.year, month=gdate.month, day=gdate.day))
-        result.drop('timestamp', inplace=True, axis=1)
-        result.rename(columns={'WeightedIndex': 'EquallyWeightedTotalIndex'}, inplace=True)
-        return _public_frame(result)
-
-    except (requests.RequestException, KeyError, IndexError, ValueError):
-        return pd.DataFrame()
+    return _ifb_index_history('get_ifb_equally_weighted_total_index_historical_data',
+                              'getTotalSameWeightIndexHistory')
 
 
 def get_ifb_equally_weighted_price_index_historical_data() -> pd.DataFrame:
@@ -649,29 +703,13 @@ def get_ifb_equally_weighted_price_index_historical_data() -> pd.DataFrame:
 
     No arguments or date filter. Returns IndexValue (index level), GregorianDate
     (pandas datetime) and JalaliDate (YYYY-MM-DD string), in provider order.
-    Sort explicitly before time-series calculations. No gaps are filled and no
-    independent archive-completeness guarantee is supplied. Legacy network,
-    JSON/key/shape/value failures return an empty DataFrame without columns;
-    empty output therefore does not prove absent observations. See
+    attrs['Retrieval']['Status'] distinguishes Success, Empty and Failed.
+    Failures emit a RuntimeWarning and return a columnless DataFrame with
+    FailureReason in the retrieval metadata. No gaps are filled. See
     docs/ifb.md#legacy-index-and-sukuk-histories.
     """
-    url = "https://ifb.ir/HistoricalInstrumentData.asmx/getSameWeightPriceIndexHistory"
-
-    headers = {"Content-Type": "application/json; charset=utf-8",
-               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
-               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
-
-    try:
-        response = requests.post(url, headers=headers, timeout=30)
-        result = pd.DataFrame(response.json()["d"], columns=["timestamp", "WeightedIndex"])
-        result["GDate"] = pd.to_datetime(number_series(result["timestamp"]), unit="ms").dt.date
-        result['JDate'] = result['GDate'].apply(lambda gdate: jd.date.fromgregorian(year=gdate.year, month=gdate.month, day=gdate.day))
-        result.drop('timestamp', inplace=True, axis=1)
-        result.rename(columns={'WeightedIndex': 'EquallyWeightedPriceIndex'}, inplace=True)
-        return _public_frame(result)
-
-    except (requests.RequestException, KeyError, IndexError, ValueError):
-        return pd.DataFrame()
+    return _ifb_index_history('get_ifb_equally_weighted_price_index_historical_data',
+                              'getSameWeightPriceIndexHistory')
 
 
 def get_ifb_price_index_historical_data() -> pd.DataFrame:
@@ -679,29 +717,12 @@ def get_ifb_price_index_historical_data() -> pd.DataFrame:
 
     No arguments or date filter. Returns IndexValue (index level), GregorianDate
     (pandas datetime) and JalaliDate (YYYY-MM-DD string), in provider order.
-    Sort explicitly before time-series calculations. No gaps are filled and no
-    independent archive-completeness guarantee is supplied. Legacy network,
-    JSON/key/shape/value failures return an empty DataFrame without columns;
-    empty output therefore does not prove absent observations. See
+    attrs['Retrieval']['Status'] distinguishes Success, Empty and Failed.
+    Failures emit a RuntimeWarning and return a columnless DataFrame with
+    FailureReason in the retrieval metadata. No gaps are filled. See
     docs/ifb.md#legacy-index-and-sukuk-histories.
     """
-    url = "https://ifb.ir/HistoricalInstrumentData.asmx/getPriceIndexHistory"
-
-    headers = {"Content-Type": "application/json; charset=utf-8",
-               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
-               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
-
-    try:
-        response = requests.post(url, headers=headers, timeout=30)
-        result = pd.DataFrame(response.json()["d"], columns=["timestamp", "WeightedIndex"])
-        result["GDate"] = pd.to_datetime(number_series(result["timestamp"]), unit="ms").dt.date
-        result['JDate'] = result['GDate'].apply(lambda gdate: jd.date.fromgregorian(year=gdate.year, month=gdate.month, day=gdate.day))
-        result.drop('timestamp', inplace=True, axis=1)
-        result.rename(columns={'WeightedIndex': 'PriceIndex'}, inplace=True)
-        return _public_frame(result)
-
-    except (requests.RequestException, KeyError, IndexError, ValueError):
-        return pd.DataFrame()
+    return _ifb_index_history('get_ifb_price_index_historical_data', 'getPriceIndexHistory')
 
 
 def get_ifb_total_index_historical_data() -> pd.DataFrame:
@@ -709,29 +730,12 @@ def get_ifb_total_index_historical_data() -> pd.DataFrame:
 
     No arguments or date filter. Returns IndexValue (index level), GregorianDate
     (pandas datetime) and JalaliDate (YYYY-MM-DD string), in provider order.
-    Sort explicitly before time-series calculations. No gaps are filled and no
-    independent archive-completeness guarantee is supplied. Legacy network,
-    JSON/key/shape/value failures return an empty DataFrame without columns;
-    empty output therefore does not prove absent observations. See
+    attrs['Retrieval']['Status'] distinguishes Success, Empty and Failed.
+    Failures emit a RuntimeWarning and return a columnless DataFrame with
+    FailureReason in the retrieval metadata. No gaps are filled. See
     docs/ifb.md#legacy-index-and-sukuk-histories.
     """
-    url = "https://ifb.ir/HistoricalInstrumentData.asmx/getIndexHistory"
-
-    headers = {"Content-Type": "application/json; charset=utf-8",
-               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
-               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
-
-    try:
-        response = requests.post(url, headers=headers, timeout=30)
-        result = pd.DataFrame(response.json()["d"], columns=["timestamp", "WeightedIndex"])
-        result["GDate"] = pd.to_datetime(number_series(result["timestamp"]), unit="ms").dt.date
-        result['JDate'] = result['GDate'].apply(lambda gdate: jd.date.fromgregorian(year=gdate.year, month=gdate.month, day=gdate.day))
-        result.drop('timestamp', inplace=True, axis=1)
-        result.rename(columns={'WeightedIndex': 'TotalIndex'}, inplace=True)
-        return _public_frame(result)
-
-    except (requests.RequestException, KeyError, IndexError, ValueError):
-        return pd.DataFrame()
+    return _ifb_index_history('get_ifb_total_index_historical_data', 'getIndexHistory')
 
 
 def get_ifb_total_sukuk_index_historical_data() -> pd.DataFrame:
@@ -739,29 +743,13 @@ def get_ifb_total_sukuk_index_historical_data() -> pd.DataFrame:
 
     No arguments or date filter. Returns IndexValue (index level), GregorianDate
     (pandas datetime) and JalaliDate (YYYY-MM-DD string), in provider order.
-    Sort explicitly before time-series calculations. No gaps are filled and no
-    independent archive-completeness guarantee is supplied. Legacy network,
-    JSON/key/shape/value failures return an empty DataFrame without columns;
-    empty output therefore does not prove absent observations. See
+    attrs['Retrieval']['Status'] distinguishes Success, Empty and Failed.
+    Failures emit a RuntimeWarning and return a columnless DataFrame with
+    FailureReason in the retrieval metadata. No gaps are filled. See
     docs/ifb.md#legacy-index-and-sukuk-histories.
     """
-    url = "https://ifb.ir/HistoricalInstrumentData.asmx/GetWeightedIndexHistory"
-
-    headers = {"Content-Type": "application/json; charset=utf-8",
-               "Accept": "application/json, text/javascript, */*; q=0.01", "User-Agent": "Mozilla/5.0",
-               "Origin": "https://ifb.ir", "Referer": "https://ifb.ir/IFBIndex.aspx"}
-
-    try:
-        response = requests.post(url, headers=headers, timeout=30)
-        result = pd.DataFrame(np.array(response.json()["d"])[0], columns=["timestamp", "WeightedIndex"])
-        result["GDate"] = pd.to_datetime(number_series(result["timestamp"]), unit="ms").dt.date
-        result['JDate'] = result['GDate'].apply(lambda gdate: jd.date.fromgregorian(year=gdate.year, month=gdate.month, day=gdate.day))
-        result.drop('timestamp', inplace=True, axis=1)
-        result.rename(columns={'WeightedIndex': 'TotalSukukIndex'}, inplace=True)
-        return _public_frame(result)
-
-    except (requests.RequestException, KeyError, IndexError, ValueError):
-        return pd.DataFrame()
+    return _ifb_index_history('get_ifb_total_sukuk_index_historical_data',
+                              'GetWeightedIndexHistory', nested=True)
 
 
 def get_all_crowdfunding_platforms() -> pd.DataFrame:

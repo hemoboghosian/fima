@@ -6,6 +6,7 @@ from persian import convert_ar_characters
 from concurrent.futures import ThreadPoolExecutor
 from typing import Tuple, Literal
 import time
+import warnings
 from ._data import boolean_series, identifier_series, jalali_date, number_series, time_string
 
 
@@ -137,19 +138,87 @@ def get_supervision_lists() -> pd.DataFrame:
     return _public_frame(supervision_lists)
 
 
+def _request_history_member(path, member, jdate, instrument_code):
+    gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().strftime('%Y%m%d')
+    url = f'https://cdn.tsetmc.com/api/{path}/{instrument_code}/{gdate}'
+    try:
+        response = requests.get(url, timeout=15)
+    except requests.RequestException:
+        return None
+    if not 200 <= response.status_code < 300:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    return payload.get(member) if isinstance(payload, dict) else None
+
+
+def _history_records_frame(rows, date_field, numeric_fields):
+    # Keep raw financial values for normalization after concatenation.
+    values = [row.get(field) for row in rows for field in numeric_fields]
+    if any(type(value) not in (int, float, str) for value in values):
+        return None
+    dates = pd.Series([str(row.get(date_field)) for row in rows])
+    if not dates.str.fullmatch(r'\d{8}|\d{4}-\d{2}-\d{2}').all():
+        return None
+    try:
+        parsed_dates = pd.to_datetime(dates, format='mixed').astype('datetime64[ns]').dt.date
+        if not np.isfinite(number_series(pd.Series(values, dtype=object))).all():
+            return None
+    except ValueError:
+        return None
+    data = pd.DataFrame(rows)
+    data[date_field] = parsed_dates
+    return data
+
+
+def _collect_dated_history(fetch, args, max_workers, reader):
+    results = []
+    if args:
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            results = list(executor.map(fetch, args))
+
+    failed_dates = tuple(date for (date, *_), result in zip(args, results) if result is None)
+    empty_dates = tuple(date for (date, *_), result in zip(args, results) if result is not None and result.empty)
+    observations = [result for result in results if result is not None and not result.empty]
+    frame = pd.concat(observations, ignore_index=True) if observations else pd.DataFrame()
+    requested = len(args)
+    successful = requested - len(failed_dates)
+    if not requested:
+        status = 'NoTradingDates'
+    elif failed_dates:
+        status = 'Partial' if successful else 'Failed'
+        warnings.warn(
+            f'TSETMC {reader} omitted {len(failed_dates)} of {requested} requested trading dates. '
+            "Inspect result.attrs['Retrieval']['FailedDates'] before using the history.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+    else:
+        status = 'Success' if observations else 'Empty'
+    frame.attrs['Retrieval'] = {
+        'Status': status, 'RequestedDateCount': requested,
+        'SuccessfulDateCount': successful, 'FailedDateCount': len(failed_dates),
+        'EmptyDateCount': len(empty_dates), 'FailedDates': failed_dates, 'EmptyDates': empty_dates,
+    }
+    return frame
+
+
 def _fetch_shareholders_for_date(args):
     jdate, instrument_code, isin = args
-    try:
-        gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
-        url = f"https://cdn.tsetmc.com/api/Shareholder/{instrument_code}/{gdate}"
-        rows = requests.get(url, timeout=15).json().get('shareShareholder')
-        data = pd.DataFrame(rows)
-    except:
+    rows = _request_history_member('Shareholder', 'shareShareholder', jdate, instrument_code)
+    if not isinstance(rows, list):
         return None
+    if not rows:
+        return pd.DataFrame()
     source = f'shareholders for instrument {instrument_code!r} on {jdate}'
-    for row in rows or []:
-        _check_instrument_identity(row, 'cIsin', isin, source)
-    return data
+    for row in rows:
+        if isinstance(row, dict):
+            _check_instrument_identity(row, 'cIsin', isin, source)
+    if any(not isinstance(row, dict) or not isinstance(row.get('shareHolderName'), str) for row in rows):
+        return None
+    return _history_records_frame(rows, 'dEven', ('numberOfShares', 'perOfShares'))
 
 
 def get_ticker_historical_shareholders(ticker: str | None = None, _max_workers: int = 10, *,
@@ -171,60 +240,66 @@ def get_ticker_historical_shareholders(ticker: str | None = None, _max_workers: 
         JalaliDate strings, ShareholderName, NumberOfShares and SharePercentage
         (percentage points), in collected provider order. Only published holders
         are represented; this is not an ownership register of every investor.
-        Failed date requests are silently omitted; all failed/absent dates yield
-        an empty frame. No completeness metadata identifies those omissions.
+        Failed dates produce one RuntimeWarning and are listed with request
+        counts in attrs['Retrieval']. Successful counts include explicit empty
+        dates. Status distinguishes Success, Partial, Empty, Failed and
+        NoTradingDates. Empty results use the legacy columnless frame.
 
     Notes
     -----
     Initial lookup/history failures propagate. Missing or invalid selectors,
     ambiguous names and missing or contradictory identity fields raise ValueError.
     Shareholder rows are checked against the selected security's cIsin.
+    Returned dates come from the source's dEven. Diagnostic dates are the
+    attempted trading dates from available price history.
     See docs/tsetmc.md.
     """
     instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
-    if not jdates:
-        return pd.DataFrame()
-    identity = _get_history_identity(instrument_code, 'cIsin')
-    args = [(jdate, instrument_code, identity['cIsin']) for jdate in jdates]
+    args = []
+    if jdates:
+        identity = _get_history_identity(instrument_code, 'cIsin')
+        args = [(jdate, instrument_code, identity['cIsin']) for jdate in jdates]
+    ticker_historical_shareholders = _collect_dated_history(
+        _fetch_shareholders_for_date, args, _max_workers, 'get_ticker_historical_shareholders',
+    )
+    if ticker_historical_shareholders.empty:
+        return ticker_historical_shareholders
 
-    with ThreadPoolExecutor(max_workers=_max_workers) as executor: results = list(executor.map(_fetch_shareholders_for_date, args))
-
-    ticker_historical_shareholders_list = [df for df in results if df is not None]
-
-    if not ticker_historical_shareholders_list:
-        return pd.DataFrame()
-
-    ticker_historical_shareholders = pd.concat(ticker_historical_shareholders_list, ignore_index=True)
-
-    ticker_historical_shareholders.drop(columns=['shareHolderID', 'cIsin', 'change', 'changeAmount'], inplace=True, errors='ignore')
-    ticker_historical_shareholders.rename(columns={'shareHolderName': 'ShareholderName', 'dEven': 'GregorianDate', 'numberOfShares': 'NumberOfShares',
-                                                    'perOfShares': 'SharePercentage', 'shareHolderShareID': 'ShareHolderShareID'}, inplace=True)
-
-    ticker_historical_shareholders.drop(columns=['ShareHolderShareID'], inplace=True)
-
+    ticker_historical_shareholders.drop(
+        columns=['shareHolderID', 'cIsin', 'change', 'changeAmount', 'shareHolderShareID'],
+        inplace=True, errors='ignore',
+    )
+    ticker_historical_shareholders.rename(
+        columns={'shareHolderName': 'ShareholderName', 'dEven': 'GregorianDate',
+                 'numberOfShares': 'NumberOfShares', 'perOfShares': 'SharePercentage'}, inplace=True,
+    )
     ticker_historical_shareholders['ShareholderName'] = ticker_historical_shareholders['ShareholderName'].apply(convert_ar_characters)
-
-    ticker_historical_shareholders['GregorianDate'] = pd.to_datetime(ticker_historical_shareholders['GregorianDate'].astype(str)).dt.date
-    ticker_historical_shareholders['JalaliDate'] = ticker_historical_shareholders['GregorianDate'].apply(lambda g: jd.date.fromgregorian(year=g.year, month=g.month, day=g.day))
-
+    ticker_historical_shareholders['JalaliDate'] = ticker_historical_shareholders['GregorianDate'].apply(
+        lambda day: jd.date.fromgregorian(date=day),
+    )
     ticker_historical_shareholders.drop('GregorianDate', axis=1, inplace=True)
 
     return _public_frame(ticker_historical_shareholders)
 
 
+_CLIENT_TYPE_COLUMNS = {
+    'buy_I_Volume': 'RetailBuyVolume', 'buy_N_Volume': 'InstitutionalBuyVolume',
+    'buy_I_Value': 'RetailBuyValue', 'buy_N_Value': 'InstitutionalBuyValue',
+    'buy_I_Count': 'RetailBuyCount', 'buy_N_Count': 'InstitutionalBuyCount',
+    'sell_I_Volume': 'RetailSellVolume', 'sell_N_Volume': 'InstitutionalSellVolume',
+    'sell_I_Value': 'RetailSellValue', 'sell_N_Value': 'InstitutionalSellValue',
+    'sell_I_Count': 'RetailSellCount', 'sell_N_Count': 'InstitutionalSellCount',
+}
+
+
 def _fetch_client_types_for_date(args):
     jdate, instrument_code = args
-    try:
-        gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
-        url = f"https://cdn.tsetmc.com/api/ClientType/GetClientTypeHistory/{instrument_code}/{gdate}"
-        row = requests.get(url, timeout=15).json()['clientType']
-        data = pd.DataFrame([row])
-    except:
+    row = _request_history_member('ClientType/GetClientTypeHistory', 'clientType', jdate, instrument_code)
+    if not isinstance(row, dict) or not row:
         return None
-    if row:
-        _check_instrument_identity(row, 'insCode', instrument_code, f'client types for instrument {instrument_code!r} on {jdate}')
-    return data
+    _check_instrument_identity(row, 'insCode', instrument_code, f'client types for instrument {instrument_code!r} on {jdate}')
+    return _history_records_frame([row], 'recDate', _CLIENT_TYPE_COLUMNS)
 
 
 def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_workers: int = 10, *,
@@ -245,39 +320,35 @@ def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_wor
     pandas.DataFrame
         String JalaliDate index; Retail/Institutional Buy/Sell Volume, Value and
         Count columns. Values retain source rials; volume and investor counts
-        are distinct. Provider date order is retained. Failed date requests are
-        omitted and all failed/absent dates return an empty frame, without a
-        completeness report. Initial lookup/history errors can propagate.
+        are distinct. Provider date order is retained. Failed dates produce one
+        RuntimeWarning and are listed with counts in attrs['Retrieval']. Status
+        distinguishes Success, Partial, Failed and NoTradingDates. Failed and
+        no-date results use the legacy columnless frame.
 
     Notes
     -----
     Missing or invalid selectors, ambiguous names and missing or contradictory
-    instrument codes in returned records raise ValueError. See docs/tsetmc.md.
+    instrument codes in returned records raise ValueError. Initial lookup and
+    price-history errors propagate. Returned dates come from the source's
+    recDate. Diagnostic dates are the attempted trading dates from available
+    price history. See docs/tsetmc.md.
     """
     instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
     args = [(jdate, instrument_code) for jdate in jdates]
 
-    with ThreadPoolExecutor(max_workers=_max_workers) as executor:
-        results = list(executor.map(_fetch_client_types_for_date, args))
-
-    ticker_historical_trades_client_type_list = [df for df in results if df is not None]
-    if not ticker_historical_trades_client_type_list:
-        return pd.DataFrame()
-
-    ticker_historical_trades_client_type = pd.concat(ticker_historical_trades_client_type_list, ignore_index=True)
-
+    ticker_historical_trades_client_type = _collect_dated_history(
+        _fetch_client_types_for_date, args, _max_workers, 'get_ticker_historical_trades_client_type',
+    )
+    if ticker_historical_trades_client_type.empty:
+        return ticker_historical_trades_client_type
     ticker_historical_trades_client_type.rename(
-        columns={'recDate': 'GregorianDate', 'insCode': 'InstrumentCode', 'buy_I_Volume': 'RetailBuyVolume',
-                 'buy_N_Volume': 'InstitutionalBuyVolume', 'buy_I_Value': 'RetailBuyValue', 'buy_N_Value': 'InstitutionalBuyValue',
-                 'buy_N_Count': 'InstitutionalBuyCount', 'sell_I_Volume': 'RetailSellVolume',
-                 'buy_I_Count': 'RetailBuyCount', 'sell_N_Volume': 'InstitutionalSellVolume',
-                 'sell_I_Value': 'RetailSellValue', 'sell_N_Value': 'InstitutionalSellValue',
-                 'sell_N_Count': 'InstitutionalSellCount', 'sell_I_Count': 'RetailSellCount'}, inplace=True)
-
-    ticker_historical_trades_client_type['GregorianDate'] = pd.to_datetime(ticker_historical_trades_client_type['GregorianDate'].astype(str)).dt.date
-    ticker_historical_trades_client_type['JalaliDate'] = \
-        ticker_historical_trades_client_type['GregorianDate'].apply(lambda g: jd.date.fromgregorian(year=g.year, month=g.month, day=g.day))
+        columns={'recDate': 'GregorianDate', 'insCode': 'InstrumentCode', **_CLIENT_TYPE_COLUMNS},
+        inplace=True,
+    )
+    ticker_historical_trades_client_type['JalaliDate'] = ticker_historical_trades_client_type['GregorianDate'].apply(
+        lambda day: jd.date.fromgregorian(date=day),
+    )
 
     ticker_historical_trades_client_type.drop(['GregorianDate', 'InstrumentCode'], axis=1, inplace=True)
     ticker_historical_trades_client_type.set_index('JalaliDate', inplace=True)

@@ -24,9 +24,9 @@
 
 | امضای تابع | کاربرد |
 | --- | --- |
-| `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code. |
+| `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_index_companies(index, thirty_days_history=False)` | Return index-constituent quotes and optional recent closing history. |
-| `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code. |
+| `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_ticker_historical_market_caps(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Calculate daily official closing price times historical shares by exact ticker or instrument code. |
 | `get_tickers(tse, ifb, details=False)` | Discover TSE/IFB tickers from the selected index-constituent sources. |
 | `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Download official TSETMC daily history with a Jalali date index. |
@@ -102,11 +102,11 @@
 | `get_risk_free_rate()` | Return a decimal annual treasury-yield proxy from the IFB snapshot. |
 | `get_all_bonds_without_coupons(deprecated=True)` | Return IFB's published discount-bond yield snapshot. |
 | `get_all_bonds_with_coupons(deprecated=True)` | Return IFB's published coupon-bond yield snapshot. |
-| `get_ifb_equally_weighted_total_index_historical_data()` | Return the source's available IFB equal-weight total index history. |
-| `get_ifb_equally_weighted_price_index_historical_data()` | Return the source's available IFB equal-weight price index history. |
-| `get_ifb_price_index_historical_data()` | Return the source's available IFB price index history. |
-| `get_ifb_total_index_historical_data()` | Return the source's available IFB total index history. |
-| `get_ifb_total_sukuk_index_historical_data()` | Return the source's available IFB total sukuk index history. |
+| `get_ifb_equally_weighted_total_index_historical_data()` | Return the available IFB equal-weight total index history with [retrieval diagnostics](ifb.md#legacy-index-and-sukuk-histories). |
+| `get_ifb_equally_weighted_price_index_historical_data()` | Return the available IFB equal-weight price index history with [retrieval diagnostics](ifb.md#legacy-index-and-sukuk-histories). |
+| `get_ifb_price_index_historical_data()` | Return the available IFB price index history with [retrieval diagnostics](ifb.md#legacy-index-and-sukuk-histories). |
+| `get_ifb_total_index_historical_data()` | Return the available IFB total index history with [retrieval diagnostics](ifb.md#legacy-index-and-sukuk-histories). |
+| `get_ifb_total_sukuk_index_historical_data()` | Return the available IFB total sukuk index history with [retrieval diagnostics](ifb.md#legacy-index-and-sukuk-histories). |
 | `get_sukuk_daily_trades_based_on_bs()` | Return dated IFB sukuk trades grouped by buyer/seller sector. |
 | `get_sukuk_daily_trades_based_on_ct()` | Return dated IFB sukuk trades grouped by source transaction category. |
 | `get_all_standard_financing_instruments()` | Discover published IFB standard financing instruments. |
