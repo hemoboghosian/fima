@@ -219,11 +219,6 @@ Prices/values stay in rials and quantities retain each instrument's units.
 These APIs do not establish the separate CDC consumer's continuous-certificate
 coverage; copper salaf is not copper certificate history.
 
-Institutions use InstitutionName, string NationalID/SEORegisterNo/CEOMobileNo and
-the provider's existing boolean Status. Other contact/metadata fields stay as
-provided. TLS verification remains enabled; the package's existing truststore
-integration can succeed where a standalone requests probe lacks the same roots.
-
 ## Financial-institution directory
 
 `get_all_institutions()` takes no arguments and returns InstitutionName,
@@ -233,3 +228,11 @@ does not independently certify licensing today. One request asks for 10,000 rows
 without verified pagination/total completeness. Network/HTTP errors propagate;
 empty or changed schemas can raise KeyError. See the function's help for the
 current contract; no geographic/type filter is exposed publicly.
+
+Importing fima and retrieving the directory leave process-wide SSL settings
+untouched. Requests to `https://cfi.rbcapi.ir` use the system trust store in the
+directory's own HTTPS session. Certificate and hostname verification are required.
+Standard Requests proxy settings and CA bundle overrides (`REQUESTS_CA_BUNDLE`
+or `CURL_CA_BUNDLE`) still apply. If the certificate cannot be verified, the
+request raises `requests.exceptions.SSLError`. Check the certificate chain and
+the trust configuration used by your environment or proxy.

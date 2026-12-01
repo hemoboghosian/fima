@@ -182,7 +182,7 @@ def test_institution_ids_are_text_and_names_are_specific(monkeypatch):
     row = dict(InstituteTypeId=1, InstituteKindId=2, StateId=3, Id=4, InquiryStatus=0,
                Name="Institution", NationalId="001234", SEORegisterNo=123.0,
                CEOMobileNo="09120000000", InstituteKind="Kind")
-    monkeypatch.setattr(institutions.requests, "get", lambda *a, **k: SimpleNamespace(
+    monkeypatch.setattr(institutions.requests.Session, "request", lambda *a, **k: SimpleNamespace(
         json=lambda: {"data": [row]}, raise_for_status=lambda: None))
     result = institutions.get_all_institutions()
     assert result.iloc[0].InstitutionName == "Institution"
