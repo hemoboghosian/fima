@@ -333,3 +333,48 @@ def test_ifb_catalog_payment_example(monkeypatch):
     result = run_example('docs/ifb.md', 'selected = instruments.iloc')
     assert calls[0][0] == ('Synthetic bond',)
     assert result['info'].Value.tolist() == ['text']
+
+
+@pytest.mark.parametrize('status, text', [
+    ('Success', 'Holder'),
+    ('Partial', 'Inspect omitted request dates'),
+    ('Empty', 'Dates with a published empty response'),
+    ('Failed', 'Retry the history request'),
+    ('NoTradingDates', 'supplied no trading dates'),
+])
+def test_tsetmc_retrieval_example(monkeypatch, capsys, status, text):
+    frame = pd.DataFrame({'ShareholderName': ['Holder']}) if status in ('Success', 'Partial') else pd.DataFrame()
+    frame.attrs['Retrieval'] = {
+        'Status': status, 'FailedDates': ('1405-07-26',), 'EmptyDates': ('1405-07-25',),
+    }
+    calls = substitute(monkeypatch, 'get_ticker_historical_shareholders', frame)
+
+    run_example('docs/tsetmc.md', 'status = retrieval["Status"]')
+
+    assert calls == [((), {'ticker_instrument_code': '35425587644337450'})]
+    output = capsys.readouterr().out
+    assert text in output
+    if status in ('Partial', 'Failed'):
+        assert '1405-07-26' in output
+
+
+@pytest.mark.parametrize('status, text', [
+    ('Success', '123.25'),
+    ('Empty', 'valid empty series'),
+    ('Failed', 'Retry the index request: HTTP 503'),
+])
+def test_ifb_index_retrieval_example(monkeypatch, capsys, status, text):
+    response = requests.Response()
+    response.status_code = 503 if status == 'Failed' else 200
+    rows = [[1792281600000, 123.25]] if status == 'Success' else []
+    response._content = json.dumps({'d': [rows]}).encode('ascii')
+    monkeypatch.setattr(requests, 'post', lambda *args, **kwargs: response)
+
+    marker = 'index_history = get_ifb_total_sukuk_index_historical_data()'
+    if status == 'Failed':
+        with pytest.warns(RuntimeWarning, match='get_ifb_total_sukuk_index_historical_data'):
+            run_example('docs/ifb.md', marker)
+    else:
+        run_example('docs/ifb.md', marker)
+
+    assert text in capsys.readouterr().out
