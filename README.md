@@ -24,7 +24,7 @@ if history is not None:
 
 خروجی جدول پانداس با نمایهٔ `JalaliDate` است؛ تاریخ شمسی به‌شکل رشتهٔ `YYYY-MM-DD` برمی‌گردد. `ClosingPrice` قیمت پایانی رسمی به ریال و `TradeVolume` حجم معاملات است. ترتیب منبع حفظ می‌شود؛ پیش از محاسبهٔ بازده، تاریخ‌ها را مرتب کنید.
 
-اگر برای یک نام چند کد پیدا شود، تابع `ValueError` همراه با کدهای یافت‌شده می‌دهد. کد ابزار مورد نظر را با `get_tickers(tse=True, ifb=True)` پیدا کنید و از طریق `ticker_instrument_code` بفرستید. [نمونهٔ انتخاب کد ابزار](docs/tsetmc.md#کشف-و-انتخاب-ابزار)
+اگر برای یک نام چند کد پیدا شود، تابع `ValueError` همراه با کدهای یافت‌شده می‌دهد. کد ابزار مورد نظر را با `get_tickers(tse=True, ifb=True)` پیدا کنید و از طریق `ticker_instrument_code` بفرستید. [نمونهٔ انتخاب کد ابزار](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc.md#کشف-و-انتخاب-ابزار)
 
 برای افزودن ستون‌های قیمت تعدیل‌شده، `adjust_prices=True` را وارد کنید. قیمت خام حفظ می‌شود و مبنا آخرین مشاهدهٔ برگشتی است. این تعدیل بر پایهٔ قیمت مرجع بورس است و سری بازده کل تأییدشده نیست؛ [روش و مثال انتخاب تاریخ مبنا](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc-adjustment.md).
 
