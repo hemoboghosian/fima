@@ -108,13 +108,13 @@ def test_shared_site_cannot_identify_a_single_renamed_fund(monkeypatch):
     assert not any(url == "https://fund.example" for url, _ in calls)
 
 
-def test_ambiguous_catalog_parent_cannot_fall_back_to_shared_ticker(monkeypatch):
+def test_ambiguous_catalog_parent_is_rejected_before_fetching_mabna(monkeypatch):
     sibling = {"FundName": PARENT, "FundTypeName": "در سهام-بخشی", "WebsiteAddress": "fund.example",
                "RegistrationNumber": "12234", "GroupId": "1"}
     calls = setup_site(monkeypatch, siblings=[sibling])
-    with pytest.raises(ValueError, match="Mabna.*identity"):
+    with pytest.raises(ValueError, match="Ambiguous Fipiran fund name"):
         Funds.get_daily_navs(PARENT)
-    assert not any(url.endswith("/navps") for url, _ in calls)
+    assert calls == []
 
 
 def test_canonical_allocation_does_not_use_an_unverified_legacy_fallback(monkeypatch):

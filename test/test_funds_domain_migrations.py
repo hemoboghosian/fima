@@ -55,8 +55,14 @@ def setup_site(monkeypatch, migration, allocation, *, registration=None, info=No
 
 @pytest.mark.parametrize("migration", MIGRATIONS)
 @pytest.mark.parametrize("assets", [False, True])
-def test_public_history_uses_verified_replacement_without_changing_catalog(monkeypatch, allocation, migration, assets):
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_public_history_uses_verified_replacement_without_changing_catalog(
+    monkeypatch, allocation, migration, assets, duplicate
+):
     original, calls = setup_site(monkeypatch, migration, allocation)
+    if duplicate:
+        original = pd.concat([original, original], ignore_index=True)
+        monkeypatch.setattr(Funds, "get_all_funds", lambda **kwargs: original.copy())
     result = (Funds.get_daily_asset_allocation if assets else Funds.get_daily_navs)(migration[3])
     assert result.JalaliDate.tolist() == ["1405-07-19"]
     assert all(url.startswith("https://" + migration[2]) for url, _ in calls)
