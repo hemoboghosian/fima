@@ -4,7 +4,7 @@ import numpy as np
 import requests
 from persian import convert_ar_characters
 from concurrent.futures import ThreadPoolExecutor
-from typing import Tuple, List, Literal
+from typing import Tuple, Literal
 import time
 from ._data import boolean_series, identifier_series, jalali_date, number_series, time_string
 
@@ -171,9 +171,9 @@ def get_ticker_historical_shareholders(ticker: str, _max_workers: int = 10) -> p
     Notes
     -----
     Initial lookup/history failures can propagate; per-date failures are suppressed.
-    Ticker lookup retains first-match behavior. See docs/tsetmc.md.
+    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
     """
-    instrument_code = _find_instrument_code(ticker)
+    instrument_code = _require_instrument_code(ticker)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
     args = [(jdate, instrument_code) for jdate in jdates]
 
@@ -235,9 +235,9 @@ def get_ticker_historical_trades_client_type(ticker: str, _max_workers: int = 10
 
     Notes
     -----
-    Ticker resolution retains first-match behavior. See docs/tsetmc.md.
+    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
     """
-    instrument_code = _find_instrument_code(ticker)
+    instrument_code = _require_instrument_code(ticker)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
     args = [(jdate, instrument_code) for jdate in jdates]
 
@@ -299,9 +299,9 @@ def get_ticker_historical_market_caps(ticker: str, _max_workers: int = 10) -> pd
 
     Notes
     -----
-    Ticker resolution retains first-match behavior. See docs/tsetmc.md.
+    Missing or ambiguous exact tickers raise ValueError. See docs/tsetmc.md.
     """
-    ticker_instrument_code = _find_instrument_code(ticker)
+    ticker_instrument_code = _require_instrument_code(ticker)
     df = get_ticker_historical_data(ticker_instrument_code=ticker_instrument_code)[['ClosingPrice']]
     date_args = [(jdate, ticker_instrument_code) for jdate in df.index]
 
@@ -485,29 +485,45 @@ def get_ticker_historical_data(ticker: str | None=None, ticker_instrument_code: 
     False, return raw columns. True appends floating-point adjusted prices via
     adjust_historical_prices, anchored at the latest returned observation.
     All raw observations and non-price fields remain unchanged. No date filter
-    is applied. Provider/network errors propagate; invalid adjustment inputs
-    raise ValueError. An unresolved ticker retains the legacy None result.
+    is applied. Provider request errors propagate. A missing ticker returns
+    None, and a valid empty daily history returns an empty DataFrame.
+    Ambiguous tickers, missing or mismatched daily instrument codes and
+    invalid adjustment inputs raise ValueError.
 
     Usage
     -----
     ticker/ticker_instrument_code default to None; supply at least one. Discover
     Ticker/InstrumentCode with get_tickers(tse=True, ifb=True). An explicit code
-    takes precedence. Name lookup retains first-match behavior when the source
-    supplies duplicate exact names. Prices/value retain source rials; sort the
-    string date index explicitly before return calculations.
+    takes precedence. When a normalized exact ticker has multiple codes,
+    choose the intended InstrumentCode and pass it as ticker_instrument_code.
+    Prices and trade value retain source rials. Sort the string date index
+    explicitly before return calculations.
     """
     if ticker_instrument_code is None:
-        ticker_instrument_code  = _find_instrument_code(ticker)
+        ticker_instrument_code = _find_instrument_code(ticker)
     if ticker_instrument_code != '':
         url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/{ticker_instrument_code}/0"
-        ticker_historical_data = pd.DataFrame(requests.get(url, timeout=15).json()['closingPriceDaily'])
-        if ticker_historical_data.empty:
+        response = requests.get(url, timeout=15)
+        response.raise_for_status()
+        records = response.json()['closingPriceDaily']
+        if not isinstance(records, list):
+            raise ValueError('TSETMC closingPriceDaily must be a list of daily records.')
+        if not records:
             ticker_historical_data = pd.DataFrame(columns=[
                 'PriceChange', 'LowPrice', 'HighPrice', 'YesterdayPrice', 'OpeningPrice',
                 'ClosingPrice', 'LastPrice', 'TransactionCount', 'TradeVolume', 'TradeValue',
             ], index=pd.Index([], name='JalaliDate'))
             return _public_frame(adjust_historical_prices(ticker_historical_data) if adjust_prices else ticker_historical_data)
-        ticker_historical_data.drop(['iClose', 'id', 'hEven', 'yClose', 'last'], axis=1, inplace=True)
+        # Check the raw IDs before pandas can coerce them into numbers.
+        requested_code = str(ticker_instrument_code)
+        for row in records:
+            code = str(row.get('insCode')) if isinstance(row, dict) else ''
+            if not code.isdecimal():
+                raise ValueError(f'TSETMC daily history for instrument {requested_code!r} contains a missing or invalid insCode.')
+            if code != requested_code:
+                raise ValueError(f'TSETMC daily history for instrument {requested_code!r} contains mismatched insCode {code!r}.')
+        ticker_historical_data = pd.DataFrame(records)
+        ticker_historical_data.drop(['insCode', 'iClose', 'id', 'hEven', 'yClose', 'last'], axis=1, inplace=True)
         ticker_historical_data.rename(columns={'priceChange': 'PriceChange', 'priceMin': 'LowPrice', 'priceMax': 'HighPrice',
                                                'priceYesterday': 'YesterdayPrice', 'priceFirst': 'OpeningPrice',
                                                'dEven': 'GregorianDate', 'pClosing': 'ClosingPrice',
@@ -520,32 +536,34 @@ def get_ticker_historical_data(ticker: str | None=None, ticker_instrument_code: 
         ticker_historical_data = _public_frame(ticker_historical_data)
         if adjust_prices:
             ticker_historical_data = adjust_historical_prices(ticker_historical_data)
-        ticker_historical_data.drop('insCode', axis=1, inplace=True)
         return _public_frame(ticker_historical_data)
     else:
         print('Could not find ticker instrument code to download the historical data.')
         return None
 
 
-def _find_instrument_code(search_key: str, trade_type: List[Literal['Ordinary', 'Block', 'Jobrani', 'Omde']] = 'Ordinary') -> str:
-    search_key = convert_ar_characters(search_key)
-    search_result = pd.DataFrame(requests.get(f'https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/{search_key}', timeout=15).json()['instrumentSearch'])
-    search_result['lVal18AFC'] = search_result['lVal18AFC'].apply(convert_ar_characters)
-    found_record = search_result[search_result['lVal18AFC'] == search_key].reset_index(drop=True)
-    if len(found_record) == 0:
+def _find_instrument_code(search_key: str, trade_type: Literal['Ordinary', 'Block', 'Jobrani', 'Omde'] = 'Ordinary') -> str:
+    search_key = convert_ar_characters(search_key).strip()
+    response = requests.get(f'https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/{search_key}', timeout=15)
+    response.raise_for_status()
+    records = response.json()['instrumentSearch']
+    if not isinstance(records, list):
+        raise ValueError('TSETMC instrumentSearch must be a list of instruments.')
+
+    code_field = {'Block': 'insCode2', 'Jobrani': 'insCode3', 'Omde': 'insCode4'}.get(trade_type, 'insCode')
+    codes = set()
+    for row in records:
+        if convert_ar_characters(row['lVal18AFC']).strip() == search_key:
+            code = str(row.get(code_field))
+            if not code.isdecimal():
+                raise ValueError(f'TSETMC search for ticker {search_key!r} contains a missing or invalid {code_field}.')
+            codes.add(code)
+    if not codes:
         print('The search key you entered is not present.')
         return ''
-    else:
-        if trade_type == 'Ordinary':
-            return found_record.loc[0, 'insCode']
-        elif trade_type == 'Block':
-            return found_record.loc[0, 'insCode2']
-        elif trade_type == 'Jobrani':
-            return found_record.loc[0, 'insCode3']
-        elif trade_type == 'Omde':
-            return found_record.loc[0, 'insCode4']
-        else:
-            return found_record.loc[0, 'insCode']
+    if len(codes) > 1:
+        raise ValueError(f'Ambiguous TSETMC ticker {search_key!r}. Candidate instrument codes: {", ".join(sorted(codes))}.')
+    return codes.pop()
 
 
     # url = "https://old.tsetmc.com/tsev2/data/MarketWatchInit.aspx?h=0&r=0"
@@ -590,6 +608,13 @@ def _find_instrument_code(search_key: str, trade_type: List[Literal['Ordinary', 
     # return ''
 
 
+def _require_instrument_code(ticker: str) -> str:
+    code = _find_instrument_code(ticker)
+    if not code:
+        raise ValueError(f'TSETMC ticker {ticker!r} was not found.')
+    return code
+
+
 def get_ticker_intraday_trades(ticker: str) -> pd.DataFrame:
     """Return the source's last-session individual trades for a ticker.
 
@@ -608,10 +633,10 @@ def get_ticker_intraday_trades(ticker: str) -> pd.DataFrame:
 
     Notes
     -----
-    Request/JSON/schema errors propagate; ticker resolution is first-match.
-    See docs/tsetmc.md.
+    Request/JSON/schema errors propagate. Missing or ambiguous exact tickers
+    raise ValueError. See docs/tsetmc.md.
     """
-    ticker_instrument_code  = _find_instrument_code(ticker)
+    ticker_instrument_code = _require_instrument_code(ticker)
     url = f"https://cdn.tsetmc.com/api/Trade/GetTrade/{ticker_instrument_code}"
     ticker_intraday_trades = pd.DataFrame(requests.get(url, timeout=15).json()['trade'])
     ticker_intraday_trades.drop(['insCode', 'dEven', 'qTitNgJ', 'iSensVarP', 'pPhSeaCotJ', 'pPbSeaCotJ',
