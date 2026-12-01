@@ -169,8 +169,13 @@ def test_imf_discovery_comparison_examples(imf_source, path):
 
 
 def test_cbi_currency_discovery_example(cbi_provider):
-    result = run_example('docs/cbi.md', 'drop_duplicates()')
-    assert result['latest'].CurrencyCode.tolist() == ['USD', 'USD']
+    cbi_provider['currencies'] = [('JPY100', 'Japanese 100 Yens')]
+    result = run_example('docs/cbi.md', 'exchange = get_cbi_currencies()')
+    assert result['code'] == 'JPY'
+    assert result['history'].CurrencyCode.tolist() == ['JPY100', 'JPY100']
+    assert result['history'].CurrencyUnit.tolist() == [100, 100]
+    assert [(method, 'etsratesadv' in url) for method, url, _ in cbi_provider['calls']] == [
+        ('get', False), ('get', False), ('post', False), ('get', True)]
 
 
 def test_kilid_discovered_area_example(kilid_install, monkeypatch):

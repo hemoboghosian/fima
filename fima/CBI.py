@@ -15,7 +15,8 @@ from ._data import jalali_date as _jalali_date, number_series as _number_series
 from ._cbi_monetary import load as _load_monetary
 
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
-           "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_monetary_aggregates"]
+           "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_currencies",
+           "get_cbi_monetary_aggregates"]
 
 
 def get_cbi_monetary_aggregates(
@@ -453,6 +454,39 @@ def _catalog(soup, ets):
     return result
 
 
+def get_cbi_currencies(source: _Literal["exchange", "ets"] = "exchange") -> _pd.DataFrame:
+    """List currency choices advertised by a CBI historical rate selector.
+
+    Choose "exchange" for normal rates or "ets" for electronic currency
+    trading rates. One GET returns the selected catalog in provider order.
+
+    Columns are SelectorCode (advertised code), BaseCurrencyCode (code to pass
+    as currency to the matching history function), CurrencyName (normalized
+    Persian name without the denomination prefix), SelectorLabel (displayed
+    Persian label), and SelectorUnit (foreign units parsed from the label,
+    defaulting to 1 for an unprefixed exchange label). Use CurrencyUnit from
+    the historical XML result for the denomination of a published quote.
+
+    An invalid source raises ValueError. HTTP, transport and malformed or
+    ambiguous catalog errors raise RuntimeError with the original cause.
+    """
+    if not isinstance(source, str) or source not in ("exchange", "ets"):
+        raise ValueError("source must be 'exchange' or 'ets'")
+    ets = source == "ets"
+    url = _ETS_URL if ets else _EXCHANGE_URL
+    with _requests.Session() as session:
+        session.headers.update(_HEADERS)
+        try:
+            response = session.get(url, timeout=_TIMEOUT)
+            catalog = _catalog(_page(response), ets)
+        except (_requests.RequestException, ValueError) as exc:
+            raise RuntimeError(f"Unable to discover CBI {'ETS' if ets else 'exchange'} rates: {exc}") from exc
+
+    columns = {"code": "SelectorCode", "base": "BaseCurrencyCode",
+               "name": "CurrencyName", "label": "SelectorLabel", "unit": "SelectorUnit"}
+    return _pd.DataFrame.from_records(catalog, columns=list(columns)).rename(columns=columns)
+
+
 def _select_currencies(catalog, queries):
     if queries is None:
         return catalog
@@ -613,7 +647,7 @@ def get_cbi_exchange_rates(currency: str | list[str] | tuple[str, ...] | None=No
     Usage
     -----
     Discover currently observed CurrencyCode/CurrencyName with currency=None, or
-    historical advertised choices in the official advanced-search selector.
+    list advertised historical choices with get_cbi_currencies().
     start_date/end_date default None; jalali defaults False and changes input
     calendar only. Date objects matching the selected calendar, slash strings
     and Persian digits remain accepted.
@@ -648,8 +682,8 @@ def get_cbi_ets_rates(currency: str | list[str] | tuple[str, ...] | None=None, t
     -----
     currency/start_date/end_date default None; jalali defaults False (input
     calendar only). Discover observed CurrencyCode/CurrencyName in the
-    unfiltered latest result; historical-only choices remain in the official ETS
-    advanced-search selector. A base code selects the currency while
+    unfiltered latest result, or list advertised historical choices with
+    get_cbi_currencies("ets"). A base code selects the currency while
     CurrencyUnit preserves the quoted denomination.
     """
     aliases = {"اسکناس": "cash", "حواله": "transfer"}

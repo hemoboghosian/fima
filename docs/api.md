@@ -153,6 +153,7 @@
 | --- | --- |
 | `get_cbi_policy_rates()` | Return complete policy-rate history advertised by the CBI year selector. |
 | `get_cbi_inflation_rates(frequency='monthly')` | Return CBI's complete monthly or annual inflation table. |
+| `get_cbi_currencies(source='exchange')` | List historical currency choices advertised by the normal or ETS selector. [Example](cbi.md#discover-currency-identifiers) |
 | `get_cbi_exchange_rates(currency=None, start_date=None, end_date=None, *, jalali=False)` | Return the normal CBI exchange dataset, separately from ETS buy/sell quotes. |
 | `get_cbi_ets_rates(currency=None, transaction_type='all', start_date=None, end_date=None, *, jalali=False)` | Return ETS cash/transfer buy and sell quotes in one wide DataFrame. |
 | `get_cbi_monetary_aggregates(start_period=None, end_period=None, *, source_dir=None)` | Return validated local CBI liquidity, money and quasi-money stocks with gaps and source-vintage provenance. |

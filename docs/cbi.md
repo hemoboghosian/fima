@@ -173,19 +173,36 @@ or `JPY` to select that currency unambiguously.
 
 ### Discover currency identifiers
 
-```python
-from fima import get_cbi_exchange_rates
+`get_cbi_currencies(source="exchange")` fetches the normal advanced-search
+selector. Use `source="ets"` for the separate ETS selector. Each call returns
+the advertised choices in page order as a DataFrame. Availability for a
+specific date depends on the historical export.
 
-latest = get_cbi_exchange_rates()
-print(latest[["CurrencyCode", "CurrencyName", "CurrencyUnit"]].drop_duplicates())
+| Column | Meaning |
+| --- | --- |
+| `SelectorCode` | Code displayed in the selector, such as `JPY100` for normal rates or `JPY` for ETS. |
+| `BaseCurrencyCode` | Code without a denomination suffix. Pass this to `currency` in the matching history function. |
+| `CurrencyName` | Persian name with normalized letters and whitespace and with the denomination prefix removed. |
+| `SelectorLabel` | Persian label displayed by CBI, including any denomination prefix. |
+| `SelectorUnit` | Number of foreign units described by the selector label. An unprefixed normal label defaults to 1. |
+
+```python
+from fima import get_cbi_currencies, get_cbi_exchange_rates
+
+exchange = get_cbi_currencies()
+print(exchange.head())
+code = exchange.loc[exchange["BaseCurrencyCode"] == "JPY", "BaseCurrencyCode"].iat[0]
+history = get_cbi_exchange_rates(currency=code, start_date="2026-10-17", end_date="2026-10-19")
+print(history[["CurrencyCode", "CurrencyUnit", "ExchangeRate"]])
+print(get_cbi_currencies("ets").head())
 ```
 
-Select the intended returned code/name; the normal and ETS catalogs are separate.
-The latest observations do not enumerate every historical currency. For historical-
-only advertised choices, consult the official advanced-search selector linked below.
-There is no separate public catalog API. Do not turn JPY100 into a one-yen quote
-or assume ETS JPY means one unit: read CurrencyUnit. Persian cash/transfer aliases
-remain accepted by ETS, including in its Literal annotation.
+Use the history result's `CurrencyUnit` as the authoritative denomination for
+each published quotation. For example, the normal selector advertises `LKR`
+with an unprefixed label, while the XML can return `LKR10` with `CurrencyUnit`
+of 10. The catalogs describe the choices on the two forms at request time.
+Invalid sources raise `ValueError`. HTTP, TLS and invalid selector responses
+raise `RuntimeError` with the original error as the cause.
 
 ## ETS: `get_cbi_ets_rates(...)`
 
