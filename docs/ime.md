@@ -283,10 +283,11 @@ and physical quotations share a scale.
 
 Internal compatibility controls remain `_chunk_size=30`, `_max_workers=2`,
 `_timeout=(20,120)`, `_max_retries=3`, `_strict=True`, `_verbose=False`,
-`_rescue_chunk_size=7`. Windows are retried/rescued; default strict mode raises
-RuntimeError for final failures. `_strict=False` can return partial data without
-a completeness report. Shape/date errors can raise; no source-total guarantee
-is introduced for physical reports.
+`_rescue_chunk_size=7`. An explicit empty list in the physical result is a
+valid empty window. Missing or malformed results enter the existing rescue
+path. Default strict mode raises `RuntimeError` if any window still fails.
+`_strict=False` returns the successful windows with a `RuntimeWarning` if
+some windows fail, and raises `RuntimeError` if every window fails.
 
 ```python
 from fima import (
@@ -324,8 +325,11 @@ _timeout=(10,45))` accepts the configured strings `gold_coin_cd`, `gold_bar_cd`,
 
 Dates here require Jalali YYYY-MM-DD, unlike other slash-capable IME functions.
 Start defaults/clamps to 1401-12-01 and end to today; reversed returns None.
-Unknown contract_type raises KeyError. Non-200 responses raise a generic Exception;
-network/JSON/schema/date errors also propagate. A valid empty response has a small
-typed date/volume/value schema, not the full nonempty contract/activity schema and
-not proof of an empty market. Source values are not multiplied by contract sizes.
+An unknown `contract_type` raises `KeyError`. Failed requests, malformed pages,
+repeated observations and incomplete results raise `RuntimeError`. A successful
+zero-total response keeps the typed date, volume and value columns. For nonempty
+histories, each page must report the same `TotalCount` and the final row count
+must match it. A live nonempty response from these filters remains unverified,
+so those checks establish consistency with the reported total. Financial values
+retain their source units.
 Do not substitute copper salaf, futures or standard certificates for CDC history.
