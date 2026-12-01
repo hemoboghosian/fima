@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Scope financial-institution HTTPS system trust to the directory host.
+  Importing fima and retrieving institutions leave the application's SSL
+  settings untouched. Requests CA overrides and certificate and hostname
+  verification still apply.
 - Report per-date retrieval outcomes in TSETMC shareholder and client-type
   histories. One warning identifies omissions and DataFrame metadata lists
   the affected trading dates.
