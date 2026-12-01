@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Raise `ValueError` with candidate details when an exact Fipiran fund name
+  matches distinct or insufficiently identified catalog rows. Both daily
+  history readers check before contacting a fund website and accept equivalent
+  duplicates when the catalog establishes one fund identity.
 - Use the full underlying ticker for option metadata and history. Fetch option
   watch and chain analytics by the underlying instrument code when available,
   and reject ambiguous ticker matches and contradictory instrument IDs.

@@ -1668,7 +1668,27 @@ def _get_fund_row(fund_name: str, all_funds: pd.DataFrame = None) -> pd.Series:
     matches = all_funds[all_funds["FundName"] == fund_name]
     if matches.empty:
         raise ValueError(f"Fund not found: {fund_name}")
-    return matches.iloc[0]
+    if len(matches) == 1:
+        return matches.iloc[0]
+
+    required = ("RegistrationNumber", "WebsiteAddress", "FundTypeName", "GroupId")
+    # These are the catalog fields history adapters use, including the inception
+    # date for Nika allocation. Snapshot values such as current NAV can differ.
+    fields = (*required, "FundTypeID", "InstrumentCode", "Ticker", "InceptionJalaliDate")
+    candidates = matches.reindex(columns=fields).astype("string").drop_duplicates(ignore_index=True)
+    if len(candidates) == 1:
+        candidate = candidates.iloc[0].copy()
+        if all(pd.notna(text_or_na(candidate[field])) for field in required):
+            candidate["FundName"] = fund_name
+            return candidate
+
+    details = sorted(
+        ", ".join(f"{field}={value!r}" if pd.notna(text_or_na(value)) else f"{field}=<missing>"
+                  for field, value in candidate.items())
+        for _, candidate in candidates.iterrows()
+    )
+    raise ValueError(f"Ambiguous Fipiran fund name {fund_name!r}. "
+                     f"Catalog candidates: {'; '.join(details)}")
 
 
 def _autoset_website_developers(all_funds: pd.DataFrame, max_workers: int = 10) -> pd.DataFrame:
@@ -1858,8 +1878,10 @@ def get_daily_navs(fund_name: str) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        If the fund name is invalid, data is unavailable, or the provider
-        response is empty or malformed.
+        If the name is absent from the catalog, matches distinct or
+        insufficiently identified catalog rows, or the data is unavailable,
+        empty or malformed. Ambiguity is reported with candidate details
+        before contacting any fund website.
     NotImplementedError
         If the provider is unsupported or its published identity list cannot
         resolve the requested fund. Market-maker Rayan NAV uses aggregate
@@ -1898,8 +1920,10 @@ def get_daily_asset_allocation(fund_name: str) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        If the fund name is invalid, data is unavailable, or the provider
-        response is empty or malformed.
+        If the name is absent from the catalog, matches distinct or
+        insufficiently identified catalog rows, or the data is unavailable,
+        empty or malformed. Ambiguity is reported with candidate details
+        before contacting any fund website.
     NotImplementedError
         If the provider or requested fund identity is unsupported. A site
         exposing only market-maker baskets does not supply aggregate daily
