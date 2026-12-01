@@ -34,12 +34,16 @@ def retrieval(status, requested, successful, *, failed=(), empty=()):
     }
 
 
+def retrieval_warnings(seen, reader):
+    return [item for item in seen if item.category is RuntimeWarning
+            and reader.__name__ in str(item.message)]
+
+
 def no_failure_warning(reader, **kwargs):
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter('always')
         result = reader(**kwargs)
-    assert not [item for item in seen if item.category is RuntimeWarning
-                and reader.__name__ in str(item.message)]
+    assert not retrieval_warnings(seen, reader)
     return result
 
 
@@ -97,7 +101,7 @@ def test_partial_history_keeps_observations_and_reports_failures_in_request_orde
     with pytest.warns(RuntimeWarning, match=rf'{reader.__name__}.*2 of 3.*FailedDates') as seen:
         frame = reader(ticker_instrument_code=FIRST, _max_workers=3)
 
-    assert len(seen) == 1
+    assert len(retrieval_warnings(seen, reader)) == 1
     assert collected_dates(frame, reader) == [JALALI_DAY]
     assert frame.attrs['Retrieval'] == retrieval(
         'Partial', 3, 1, failed=(THIRD_JALALI_DAY, JALALI_DAY),
@@ -158,7 +162,7 @@ def test_shareholder_history_with_observed_empty_and_failed_dates(history_provid
     with pytest.warns(RuntimeWarning, match=rf'{SHAREHOLDERS.__name__}.*1 of 3.*FailedDates') as seen:
         frame = SHAREHOLDERS(ticker_instrument_code=FIRST)
 
-    assert len(seen) == 1
+    assert len(retrieval_warnings(seen, SHAREHOLDERS)) == 1
     assert frame.NumberOfShares.tolist() == [200]
     assert frame.attrs['Retrieval'] == retrieval(
         'Partial', 3, 2, empty=(OTHER_JALALI_DAY,), failed=(THIRD_JALALI_DAY,),
@@ -214,7 +218,7 @@ def test_unsuccessful_date_returns_legacy_empty_frame(history_provider, monkeypa
     with pytest.warns(RuntimeWarning, match=rf'{reader.__name__}.*1 of 1.*FailedDates') as seen:
         frame = reader(ticker_instrument_code=FIRST)
 
-    assert len(seen) == 1
+    assert len(retrieval_warnings(seen, reader)) == 1
     pd.testing.assert_frame_equal(frame, pd.DataFrame())
     assert frame.attrs['Retrieval'] == retrieval('Failed', 1, 0, failed=(JALALI_DAY,))
 

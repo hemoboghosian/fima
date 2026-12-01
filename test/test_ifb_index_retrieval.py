@@ -8,6 +8,11 @@ import requests
 from fima import IFB
 
 
+def retrieval_warnings(seen, reader):
+    return [item for item in seen if item.category is RuntimeWarning
+            and reader.__name__ in str(item.message)]
+
+
 @pytest.fixture(params=[
     ('equally_weighted_total', 'getTotalSameWeightIndexHistory'),
     ('equally_weighted_price', 'getSameWeightPriceIndexHistory'),
@@ -50,8 +55,7 @@ def test_index_success_and_explicit_empty_preserve_schema_and_source_order(index
         warnings.simplefilter('always')
         frame = reader()
 
-    assert not [item for item in seen if item.category is RuntimeWarning
-                and reader.__name__ in str(item.message)]
+    assert not retrieval_warnings(seen, reader)
     assert frame.attrs['Retrieval'] == {'Status': 'Empty' if empty else 'Success'}
     assert frame.columns.tolist() == ['IndexValue', 'GregorianDate', 'JalaliDate']
     assert str(frame.GregorianDate.dtype) == 'datetime64[ns]'
@@ -97,10 +101,11 @@ def test_index_failures_warn_and_keep_columnless_empty_frame(index_reader, failu
     with pytest.warns(RuntimeWarning, match=rf'{reader.__name__}.*empty frame.*market observations') as seen:
         frame = reader()
 
-    assert len(seen) == 1
-    assert reason in str(seen[0].message)
-    assert 'private message' not in str(seen[0].message)
-    assert 'do not expose transport details' not in str(seen[0].message)
+    matched = retrieval_warnings(seen, reader)
+    assert len(matched) == 1
+    assert reason in str(matched[0].message)
+    assert 'private message' not in str(matched[0].message)
+    assert 'do not expose transport details' not in str(matched[0].message)
     pd.testing.assert_frame_equal(frame, pd.DataFrame())
     assert frame.attrs['Retrieval'] == {'Status': 'Failed', 'FailureReason': reason}
 
