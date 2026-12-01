@@ -73,10 +73,71 @@ def history(**kwargs):
 
 def test_public_export_and_existing_signatures():
     import inspect
+    from fima import get_ifb_bond_yield_instruments
+    from fima.IFB import get_ifb_bond_yield_instruments as ifb_instruments
+
+    assert get_ifb_bond_yield_instruments is ifb_instruments
+    assert not inspect.signature(ifb_instruments).parameters
     assert fima.get_ifb_bond_yield_history is ifb.get_ifb_bond_yield_history
     assert str(inspect.signature(ifb.get_risk_free_rate)) == '() -> float'
     for fn in [ifb.get_all_bonds_without_coupons, ifb.get_all_bonds_with_coupons]:
         assert list(inspect.signature(fn).parameters) == ['deprecated']
+
+
+def test_catalog_preserves_option_order_and_exact_ids(provider):
+    provider.responses[0] = response(page().replace(
+        'value="33136">اراد157', 'value="33136"> \n اراد157 \t '))
+    frame = ifb.get_ifb_bond_yield_instruments()
+
+    expected = pd.DataFrame({
+        'Ticker': ['اخزا204', 'اراد157', 'اراد157'],
+        'InstrumentID': ['0033029', '33136', '33302'],
+    }, dtype='string')
+    pd.testing.assert_frame_equal(frame, expected)
+    assert provider.calls == [('GET', 'https://ifb.ir/YTM.aspx', {'timeout': (10, 30)})]
+    assert provider.closed
+
+
+@pytest.mark.parametrize('options, error', [
+    (None, 'selector missing'),
+    ('', 'IDs malformed'),
+    ('<option value="-1">همه</option>', 'IDs malformed'),
+    ('<option>اخزا204</option>', 'IDs malformed'),
+    ('<option value="33X">اخزا204</option>', 'IDs malformed'),
+    ('<option value="۱۲۳">اخزا204</option>', 'IDs malformed'),
+    ('<option value="0033029"> </option>', 'ticker labels malformed'),
+])
+def test_catalog_and_history_reject_malformed_selectors(provider, options, error):
+    html = '<html>server error</html>'
+    if options is not None:
+        html = f'<select name="{P}SymbolComboboxYTMHistory">{options}</select>'
+    for read in (ifb.get_ifb_bond_yield_instruments, history):
+        provider.responses.appendleft(response(html))
+        with pytest.raises(ValueError, match=error):
+            read()
+        assert provider.closed
+    assert [call[0] for call in provider.calls] == ['GET', 'GET']
+
+
+def test_catalog_rejects_repeated_selector(provider):
+    provider.responses[0] = response(page() + page())
+    with pytest.raises(ValueError, match='selector repeated'):
+        ifb.get_ifb_bond_yield_instruments()
+
+
+@pytest.mark.parametrize('error', [requests.Timeout('IFB timeout'), requests.HTTPError('503 IFB')])
+def test_catalog_transport_errors_propagate(provider, monkeypatch, error):
+    def fail(*args, **kwargs):
+        raise error
+
+    if isinstance(error, requests.HTTPError):
+        provider.responses[0].raise_for_status = fail
+    else:
+        monkeypatch.setattr(provider, 'get', fail)
+    with pytest.raises(type(error)) as caught:
+        ifb.get_ifb_bond_yield_instruments()
+    assert caught.value is error
+    assert provider.closed
 
 
 def test_complete_export_identity_financial_mapping_and_dates(provider):
@@ -108,10 +169,23 @@ def test_id_selection_and_gregorian_bounds(provider):
     assert provider.calls[1][2]['data'][P+'TxtDateFrom'] == '1405/08/01'
 
 
-@pytest.mark.parametrize('kwargs', [dict(ticker='missing'), dict(ticker='اراد157'), dict(instrument_id='33029'),
+def test_history_reports_candidate_ids_for_ambiguous_ticker(provider):
+    with pytest.raises(ValueError, match='ambiguous') as caught:
+        ifb.get_ifb_bond_yield_history('1405-08-01', '1405-08-17', ticker='اراد157')
+    assert '33136' in str(caught.value) and '33302' in str(caught.value)
+    assert 'get_ifb_bond_yield_instruments()' in str(caught.value)
+    assert [call[0] for call in provider.calls] == ['GET']
+
+
+def test_history_accepts_matching_ticker_and_id(provider):
+    frame = history(instrument_id='0033029')
+    assert frame.InstrumentID.tolist() == ['0033029', '0033029']
+
+
+@pytest.mark.parametrize('kwargs', [dict(ticker='missing'), dict(instrument_id='33029'),
                                   dict(ticker='wrong', instrument_id='0033029')])
-def test_unknown_or_ambiguous_identity_does_not_export(provider, kwargs):
-    with pytest.raises(ValueError, match='IFB'):
+def test_unknown_or_mismatched_identity_does_not_export(provider, kwargs):
+    with pytest.raises(ValueError, match=r'get_ifb_bond_yield_instruments\(\)'):
         ifb.get_ifb_bond_yield_history('1405-08-01', '1405-08-17', **kwargs)
     assert len(provider.calls) == 1
 

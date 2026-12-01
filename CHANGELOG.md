@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `get_ifb_bond_yield_instruments()` to list the historical IFB YTM
+  selector with exact string IDs. History errors report candidate IDs when a
+  ticker is ambiguous and point callers to the catalog.
 - Validate IME physical report windows before accepting them as empty. Strict
   downloads raise after failed rescue attempts. Non-strict downloads warn
   when returning partial data and raise when every window fails.

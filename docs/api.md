@@ -93,6 +93,7 @@
 | --- | --- |
 | `get_ifb_market_map(metric='market_value', ticker=None, market=None)` | Return all records from IFB's selected market-map snapshot response. |
 | `get_ifb_periodical_reports(start_date, end_date, *, report_type=None, reporting_period=None, title=None, breakdown=None, jalali=True, max_pages=20)` | Discover all official reports in an inclusive reporting-period-end window. |
+| `get_ifb_bond_yield_instruments()` | List historical YTM tickers and exact string IDs in selector order. [Example](ifb.md#discover-historical-ytm-instruments) |
 | `get_ifb_bond_yield_history(start_date, end_date, ticker=None, *, instrument_id=None, jalali=True, on_conflict='raise')` | Download a verified instrument's complete official filtered YTM export. |
 | `get_ifb_yield_curve(category='treasury')` | Return official fitted YTM comparison nodes from IFB's Nelson page. |
 | `get_ifb_market_values(group_by='industry')` | Return IFB's aggregate market-value snapshot by ``industry`` or ``market``. |
