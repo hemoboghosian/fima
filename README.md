@@ -77,7 +77,7 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 
 ابتدا فهرست همان منبع را دریافت کنید و مقدار ستون معرفی‌شده در راهنما را به تابع بعدی بدهید. نام نمایشی، کد ابزار، شماره ثبت صندوق و شناسهٔ وب‌سایت فرابورس یکسان نیستند.
 
-برای سهام، `get_tickers(tse=True, ifb=True)` ستون‌های `Ticker` و `InstrumentCode` را می‌دهد. برای شاخص‌ها، نام را از نمایهٔ `get_indexes_status()` انتخاب کنید. [فهرست کامل توابع](https://github.com/hemoboghosian/fima/blob/master/docs/api.md) امضا و راهنمای هر بخش را دارد.
+برای سهام، `get_tickers()` به‌طور پیش‌فرض هر دو بازار را انتخاب می‌کند و ستون‌های `Ticker` و `InstrumentCode` را می‌دهد. `get_tickers(ifb=False)` فقط بورس و `get_tickers(tse=False)` فقط فرابورس را انتخاب می‌کند. `get_tickers(details=True)` اطلاعات کدال را با یک درخواست جداگانه برای هر نماد اضافه می‌کند و می‌تواند به‌مراتب پرهزینه‌تر باشد. این فهرست اعضای شاخص‌های منتخب منبع است و همهٔ ابزارها را پوشش نمی‌دهد. برای شاخص‌ها، نام را از نمایهٔ `get_indexes_status()` انتخاب کنید. [فهرست کامل توابع](https://github.com/hemoboghosian/fima/blob/master/docs/api.md) امضا و راهنمای هر بخش را دارد.
 
 ### کشف نماد TGJU و دریافت تاریخچه
 

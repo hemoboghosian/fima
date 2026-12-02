@@ -959,17 +959,19 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     return _public_frame(index_companies), _public_frame(index_companies_past_30_days)
 
 
-def get_tickers(tse: bool, ifb: bool, details: bool = False) -> pd.DataFrame:
+def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd.DataFrame:
     """Discover TSE/IFB tickers from the selected index-constituent sources.
 
     Parameters
     ----------
-    tse, ifb : bool
-        Both required. Select either or both exchanges. Both False prints a
-        diagnostic and returns an empty DataFrame.
+    tse, ifb : bool, default True
+        Select either or both exchanges; get_tickers() selects both.
+        Use ifb=False for TSE only or tse=False for IFB only. Both False
+        prints a diagnostic and returns an empty DataFrame without HTTP.
     details : bool, default False
-        Request Codal metadata separately for every ticker. True moves Ticker
-        into the index and adds FiscalYear, Auditor, Website, Capital and
+        Request Codal metadata separately for every ticker, which can be
+        significantly more expensive. True moves Ticker into the index and
+        adds FiscalYear, Auditor, Website, Capital and
         ActivitySubject; failed detail requests print and leave missing fields.
 
     Returns
@@ -978,7 +980,9 @@ def get_tickers(tse: bool, ifb: bool, details: bool = False) -> pd.DataFrame:
         InstrumentCode (string), Ticker, InstrumentName and Market (TSE/IFB),
         plus optional details. Copy Ticker into ticker-based APIs, or pass
         InstrumentCode as ticker_instrument_code to get_ticker_historical_data.
-        This current selected universe is not every expired/derivative instrument.
+        Source order and source row indexes are retained without details.
+        This universe consists of selected TSE/IFB index constituents, not an
+        exhaustive master of historical, expired, derivative or other instruments.
         Initial request/JSON/schema failures propagate. See docs/tsetmc.md.
     """
     if not tse and not ifb:

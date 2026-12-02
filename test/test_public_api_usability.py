@@ -21,6 +21,7 @@ from test.test_imf import source as imf_source
 from test.test_kilid import install as kilid_install, page, Response
 from test.test_tgju import provider as tgju_provider
 from test.test_tsetmc_identity import FIRST, SECOND, SEARCH_URL, history_provider
+from test.test_tsetmc_discovery import discovery_provider, TSE_URL, IFB_URL, CODAL_URL
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -197,6 +198,19 @@ def stock_table():
                           'TradeVolume': [1., 2.]},
                          index=pd.Index(['1403-12-28', '1403-12-29'], name='JalaliDate'))
     return frame
+
+
+def test_ticker_discovery_defaults_documentation_example(discovery_provider):
+    result = run_example('docs/tsetmc.md', 'tse_tickers = get_tickers(ifb=False)')
+    assert result['tickers']['Market'].tolist() == ['TSE', 'TSE', 'IFB']
+    assert result['tse_tickers']['Market'].tolist() == ['TSE', 'TSE']
+    assert result['ifb_tickers']['Market'].tolist() == ['IFB']
+    assert result['detailed_tickers'].index.name == 'Ticker'
+    assert [c.args[0] for c in discovery_provider.call_args_list] == [
+        TSE_URL, IFB_URL, TSE_URL, IFB_URL, TSE_URL, IFB_URL,
+        *[CODAL_URL + ticker for ticker in result['detailed_tickers'].index],
+    ]
+    assert discovery_provider.call_count == 9
 
 
 def test_stock_discovery_and_corrected_as_of_example(monkeypatch):
