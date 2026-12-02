@@ -1154,14 +1154,14 @@ def _add_ticker_publisher_details(tickers):
         for position in positions:
             rows[position] = (fiscal_year, auditor, website, capital, activity)
 
-    metadata = pd.DataFrame(rows, columns=list(_PUBLISHER_FIELDS), dtype=object)
+    metadata = pd.DataFrame(rows, columns=list(_PUBLISHER_FIELDS), index=tickers.index, dtype=object)
     capital = pd.to_numeric(metadata['Capital'])
     # Keep the usual numeric dtype unless float promotion would round an integer.
     if all(int(raw) == converted for raw, converted in zip(metadata['Capital'], capital.tolist())
            if isinstance(raw, (int, np.integer))):
         metadata['Capital'] = capital
-    for column in metadata:
-        tickers[column] = metadata[column].to_numpy()
+    # Assign same-index Series so pandas preserves the metadata dtypes.
+    tickers[metadata.columns] = metadata
     return tickers.set_index('Ticker')
 
 
