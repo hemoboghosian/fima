@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resolve exact TSETMC index names to one valid instrument code for history and
+  constituent requests. Verify every daily and intraday observation's
+  instrument code before returning levels. Missing, invalid or contradictory
+  codes reject the whole response, including intraday histories with null codes.
 - Reject legacy IME gold/silver certificate observations with a missing or
   contradictory contract code, missing or inconsistent trading dates, or a
   trading date outside the inclusive request bounds. Reject repeated

@@ -806,25 +806,47 @@ def _get_instrument_codes_tree_map() -> pd.DataFrame:
     return instrument_codes
 
 
+def _index_code(value):
+    code = str(value)
+    if code.isascii() and code.isdecimal() and code.strip('0'):
+        return code
+    return None
+
+
+def _get_index_records(url, member, source):
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise requests.HTTPError(f'TSETMC {source} returned HTTP {response.status_code}.', response=response)
+    payload = response.json()
+    records = payload.get(member) if isinstance(payload, dict) else None
+    if not isinstance(records, list) or not all(isinstance(row, dict) for row in records):
+        raise ValueError(f'TSETMC {source} must contain a {member} list of records.')
+    return records
+
+
 def get_indexes_status() -> pd.DataFrame:
     """Discover selected TSE/IFB index names and latest published levels.
 
     No arguments. Returns a DataFrame indexed by Index; pass an exact index label
     to get_index_historical_data, get_index_last_intraday_data or
-    get_index_companies. InstrumentCode is a string, IndexValue/LowIndexValue/
+    get_index_companies. InstrumentCode is a string when the catalog supplies
+    a valid code and missing otherwise. IndexValue/LowIndexValue/
     HighIndexValue are levels, PercentageChange is percentage points, and Time
     is HH:MM:SS. Source observation dates are not returned. This is a selected
     index list, without a freshness guarantee. Request/JSON/schema errors
     propagate. See docs/tsetmc.md.
     """
     tse_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1"
-    tse_idnexes_status = requests.get(tse_url, timeout=15).json()['indexB1']
+    tse_indexes_status = _get_index_records(tse_url, 'indexB1', 'SelectedIndexes/1')
 
     ifb_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/2"
-    ifb_indexes_status = requests.get(ifb_url, timeout=15).json()['indexB1']
+    ifb_indexes_status = _get_index_records(ifb_url, 'indexB1', 'SelectedIndexes/2')
 
-    indexes_status = tse_idnexes_status + ifb_indexes_status
-    indexes_status = pd.DataFrame(indexes_status)
+    # Convert raw codes before pandas can coerce nullable integers to floats.
+    indexes_status = pd.DataFrame(
+        [dict(row, insCode=_index_code(row.get('insCode'))) for row in tse_indexes_status + ifb_indexes_status]
+    )
     indexes_status.rename(columns={'insCode': 'InstrumentCode', 'hEven': 'Time', 'xDrNivJIdx004': 'IndexValue',
                                  'xPhNivJIdx004': 'HighIndexValue', 'xPbNivJIdx004': 'LowIndexValue', 'xVarIdxJRfV': 'PercentageChange',
                                  'indexChange': 'Change', 'lVal30': 'Index'}, inplace=True)
@@ -835,32 +857,63 @@ def get_indexes_status() -> pd.DataFrame:
     return _public_frame(indexes_status)
 
 
+def _resolve_index_code(index):
+    selected = get_indexes_status().loc[index, 'InstrumentCode']
+    candidates = selected if isinstance(selected, pd.Series) else (selected,)
+    codes = {_index_code(candidate) for candidate in candidates}
+    if None in codes:
+        raise ValueError(f'TSETMC catalog for index {index!r} contains a missing or invalid InstrumentCode.')
+    if len(codes) != 1:
+        raise ValueError(f'Ambiguous TSETMC index {index!r}. Candidate instrument codes: {", ".join(sorted(codes))}.')
+    return codes.pop()
+
+
+def _get_index_history(index, endpoint, member, required_fields):
+    code = _resolve_index_code(index)
+    source = f'{endpoint} for index {index!r} (code {code!r})'
+    url = f'https://cdn.tsetmc.com/api/Index/{endpoint}/{code}'
+    records = _get_index_records(url, member, source)
+    for position, row in enumerate(records, start=1):
+        if 'insCode' not in row:
+            raise ValueError(f'TSETMC {source} row {position} contains a missing insCode.')
+        if _index_code(row['insCode']) is None:
+            raise ValueError(f'TSETMC {source} row {position} contains an unverifiable insCode {row["insCode"]!r}.')
+        _check_instrument_identity(row, 'insCode', code, f'{source} row {position}')
+        missing = required_fields.difference(row)
+        if missing:
+            raise ValueError(f'TSETMC {source} row {position} is missing {", ".join(sorted(missing))}.')
+    return pd.DataFrame(records)
+
+
 def get_index_historical_data(index: str) -> pd.DataFrame:
     """Return daily levels for an index selected by its exact published name.
 
     Parameters
     ----------
     index : str
-        Required label from get_indexes_status().index, not InstrumentCode.
+        Exact label from get_indexes_status().index identifying one valid code.
 
     Returns
     -------
     pandas.DataFrame
         IndexValue indexed by string JalaliDate (YYYY-MM-DD), in provider order.
         No date filter or guaranteed continuous session coverage is supplied.
-        Price/total-return meaning follows the chosen index, not a conversion.
+        Source levels retain the chosen price- or total-return index meaning.
 
     Raises
     ------
     KeyError
-        If index is absent from the current selected index catalog.
+        If the index is absent from the selected catalog or history has no rows.
+    ValueError
+        If the name has ambiguous or invalid catalog codes, any row lacks a
+        verifiable matching insCode, or the response schema is malformed.
 
     Request/JSON/schema errors also propagate. See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
-    url = f"https://cdn.tsetmc.com/api/Index/GetIndexB2History/{index_instrument_code}"
-    index_historical_data = pd.DataFrame(requests.get(url, timeout=15).json()['indexB2'])
+    index_historical_data = _get_index_history(
+        index, 'GetIndexB2History', 'indexB2',
+        {'dEven', 'xNivInuClMresIbs', 'xNivInuPbMresIbs', 'xNivInuPhMresIbs'},
+    )
     index_historical_data.rename(columns={'insCode': 'InstrumentCode', 'dEven': 'GregorianDate', 'xNivInuClMresIbs': 'IndexValue', 'xNivInuPbMresIbs': 'LowIndexValue',
                                           'xNivInuPhMresIbs': 'HighIndexValue'}, inplace=True)
     index_historical_data['GregorianDate'] = pd.to_datetime(index_historical_data['GregorianDate'], format='%Y%m%d').dt.date
@@ -877,7 +930,7 @@ def get_index_last_intraday_data(index: str) -> pd.DataFrame:
     Parameters
     ----------
     index : str
-        Required exact label from get_indexes_status().index, not an ID.
+        Exact label from get_indexes_status().index identifying one valid code.
 
     Returns
     -------
@@ -885,13 +938,24 @@ def get_index_last_intraday_data(index: str) -> pd.DataFrame:
         JalaliDate strings, Time (HH:MM:SS), IndexValue, LowIndexValue,
         HighIndexValue and PercentageChange (percentage points), in provider
         order. Last available day need not be today; no historical date selector
-        exists. Missing catalog names raise KeyError; request/JSON/schema errors
-        propagate. See docs/tsetmc.md.
+        exists.
+
+    Raises
+    ------
+    KeyError
+        If the index is absent from the selected catalog or history has no rows.
+    ValueError
+        If the name has ambiguous or invalid catalog codes, any row lacks a
+        verifiable matching insCode, or the response schema is malformed. TSETMC
+        may supply null insCode values on this endpoint, which cannot verify
+        the observations' identity.
+
+    Request/JSON/schema errors also propagate. See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
-    url = f"https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/{index_instrument_code}"
-    index_intradyay_data = pd.DataFrame(requests.get(url, timeout=15).json()['indexB1'])
+    index_intradyay_data = _get_index_history(
+        index, 'GetIndexB1LastDay', 'indexB1',
+        {'dEven', 'hEven', 'xDrNivJIdx004', 'xPhNivJIdx004', 'xPbNivJIdx004', 'xVarIdxJRfV'},
+    )
     index_intradyay_data.rename(columns={'insCode': 'InstrumentCode', 'dEven': 'GregorianDate', 'xDrNivJIdx004': 'IndexValue', 'xPhNivJIdx004': 'HighIndexValue',
                                           'xPbNivJIdx004': 'LowIndexValue', 'hEven': 'Time', 'xVarIdxJRfV': 'PercentageChange'}, inplace=True)
     index_intradyay_data['GregorianDate'] = pd.to_datetime(index_intradyay_data['GregorianDate'], format='%Y%m%d').dt.date
@@ -908,7 +972,7 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     Parameters
     ----------
     index : str
-        Required exact label from get_indexes_status().index.
+        Exact label from get_indexes_status().index identifying one valid code.
     thirty_days_history : bool, default False
         Include the source's related-company thirty-day history when True;
         this does not construct historical constituent membership.
@@ -921,11 +985,11 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
         and TradeValue. History has Ticker, JalaliDate strings and ClosingPrice;
         it is an empty frame when thirty_days_history=False. Provider order and
         selected coverage are retained. A constituent snapshot is not a complete
-        instrument master. Unknown index raises KeyError; request/schema errors
-        propagate. See docs/tsetmc.md.
+        instrument master. Unknown index raises KeyError. Ambiguous names or
+        invalid catalog codes raise ValueError. Request/schema errors propagate.
+        See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
+    index_instrument_code = _resolve_index_code(index)
     url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetIndexCompany/{index_instrument_code}"
     index_companies_data = requests.get(url, timeout=15).json()
     index_companies = pd.DataFrame(index_companies_data['indexCompany'])
