@@ -4,6 +4,26 @@
 
 توابع زیر از `fima` و ماژول عمومی مربوط قابل واردسازی‌اند. امضاها ترتیب، آرگومان‌های الزامی، پیش‌فرض‌ها و مرز `*` برای آرگومان‌های صرفاً نام‌دار را نشان می‌دهند؛ نوع‌ها و توضیحات کامل در `help(fima.function)` و راهنمای هر منبع آمده‌اند. از import صریح استفاده کنید.
 
+### Public API compatibility
+
+The functions and provider import paths listed here, along with
+`fima.codal.CodalRequestError`, form the candidate compatibility baseline for
+1.0.0. A function imported through any of its listed paths is the same callable.
+Private helpers, implementation modules, incidental imports and provider
+configuration constants are outside this contract.
+
+Compatible releases preserve documented call patterns, parameter names and
+order, defaults, supported input types, and documented exceptions. They also
+preserve the meaning of returned data, including schemas, identifiers, units,
+date conventions, price adjustments and retrieval diagnostics. Review additive
+changes with their documentation and baseline tests. Document breaking changes
+and migration steps and reserve them for a major release after 1.0.0.
+
+Provider availability, endpoint behavior, network access and historical
+coverage can change independently. Separate regression tests check financial
+correctness and retrieval completeness. See the [data conventions](data-conventions.md),
+[migration notes](data-migration.md) and [development guide](development.md).
+
 برای انتخاب شناسه، ابتدا ابزار کشف همان منبع را بخوانید. شناسه‌های پویا `Literal` نیستند؛ انتخاب‌های کوچکِ واقعاً محدود در annotation مشخص شده‌اند. این نوع‌ها کنترل جدیدی در زمان اجرا اعمال نمی‌کنند. نمایش پیشنهادها به ویرایشگر و تنظیمات آن وابسته است.
 
 | کار | مسیر کشف |
@@ -82,8 +102,8 @@
 | `calculate_gamma(s, k, t, r_f, sigma)` | Calculate gamma for the no-dividend European option model. |
 | `calculate_rho(s, k, t, r_f, sigma, option_type)` | Calculate rho for the no-dividend European option model. |
 | `calculate_black_scholes_merton(s, k, t, sigma, r_f, option_type)` | Calculate a no-dividend European option price without network requests. |
-| `get_risk_free_rate()` | Return a decimal annual treasury-yield proxy from the IFB snapshot. |
-| `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Download official TSETMC daily history with a Jalali date index. |
+| `get_risk_free_rate()` | Supported alias of `fima.IFB.get_risk_free_rate` for the IFB annual treasury-yield proxy. |
+| `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Supported alias of `fima.TSETMC.get_ticker_historical_data` for daily history with a Jalali date index. |
 
 ## `fima.IFB`
 
@@ -210,6 +230,7 @@ See the [World Bank guide](world-bank.md) for typed signatures, schemas, example
 | `search_codal_filings(symbol, report_type, period=None, *, max_pages=100, interactive=False)` | جست‌وجوی گزارش‌های ناشر و نسخه‌های اصلاح‌شده. |
 | `fetch_codal_report(filing, *, statement=None, interactive=False)` | دریافت HTML ساخت‌یافته و برگهٔ صورت مالی برای یک ردیف جست‌وجو. |
 | `list_codal_report_types()` | فهرست نام‌ها و شناسه‌های دسته و نوع گزارش ناشران از کدال. |
+| `CodalRequestError` | `OSError` subclass for incomplete or unusable Codal responses. Import it from `fima.codal`. |
 
 ## `fima.codal_reports`
 

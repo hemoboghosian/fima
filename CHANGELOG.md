@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Record the intended 1.0.0 public API and compatibility policy. Check all
+  documented import paths, re-export identities, signatures, resolved type
+  hints and the Codal exception in the checkout and in a fresh wheel.
+- Prepare the Production/Stable classifier. The package version remains 0.23.0.
 - Default `get_tickers(tse=True, ifb=True, details=False)` to both exchanges.
   Existing explicit selections, selected index-constituent endpoints, identifiers,
   schemas and Codal details behavior are preserved. Both markets disabled still
