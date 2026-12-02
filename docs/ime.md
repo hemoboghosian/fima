@@ -284,8 +284,13 @@ and physical quotations share a scale.
 Internal compatibility controls remain `_chunk_size=30`, `_max_workers=2`,
 `_timeout=(20,120)`, `_max_retries=3`, `_strict=True`, `_verbose=False`,
 `_rescue_chunk_size=7`. An explicit empty list in the physical result is a
-valid empty window. Missing or malformed results enter the existing rescue
-path. Default strict mode raises `RuntimeError` if any window still fails.
+valid empty window. Every source trading date (`date`, returned as `JalaliDate`)
+must be a valid Jalali date within that request's inclusive bounds. Delivery and
+settlement dates can fall outside those bounds. A missing, malformed or
+out-of-window trading date rejects the entire response. Rescue requests use
+their own bounds, and only validated responses contribute trades. The provider
+can still omit in-range observations. Default strict mode raises `RuntimeError`
+if any window still fails.
 `_strict=False` returns the successful windows with a `RuntimeWarning` if
 some windows fail, and raises `RuntimeError` if every window fails.
 

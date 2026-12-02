@@ -136,6 +136,93 @@ def test_physical_nonstrict_discloses_partial_coverage_with_no_trades(physical_p
     assert physical_post.call_count == 3
 
 
+@pytest.mark.parametrize("strict", [True, False])
+def test_physical_previous_day_turnover_fails_after_rescue(physical_post, strict):
+    # RB-01: 75 units and 90,000 of value from the 20th in a request for the 21st.
+    physical_post.return_value = ime_response({"d": [physical_record()]})
+
+    with pytest.raises(RuntimeError, match=r"(?s)after rescue.*1405/07/21.*trading date"):
+        ime.get_all_ime_physical_trades("1405-07-21", "1405-07-21", _max_workers=1, _strict=strict)
+    assert physical_post.call_count == 2
+
+
+@pytest.mark.parametrize("date_fields", [
+    {}, {"date": None}, {"date": "unknown"}, {"date": "1405/07/31"},
+    {"date": "1405/07/20junk"}, {"date": "1405/07/21"},
+])
+def test_physical_invalid_trading_date_rejects_window(physical_post, date_fields):
+    row = physical_record()
+    del row["date"]
+    physical_post.return_value = ime_response({"d": [row | date_fields]})
+
+    with pytest.raises(RuntimeError, match=r"(?s)after rescue.*1405/07/20.*date"):
+        ime.get_all_ime_physical_trades("1405-07-20", "1405-07-20")
+    assert physical_post.call_count == 2
+
+
+def test_physical_window_preserves_boundaries_same_day_trades_and_other_dates(physical_post):
+    first = physical_record() | {"SettlementDate": "1405/07/25"}
+    last = first | {"date": "۱۴۰۵-۰۷-۲۱", "Quantity": 3, "TotalPrice": 4500}
+    physical_post.return_value = ime_response({"d": [first, first, last]})
+
+    frame = ime.get_all_ime_physical_trades("1405/07/20", "1405-07-21")
+
+    assert frame[["JalaliDate", "TradeVolume", "TradeValue"]].values.tolist() == [
+        ["1405-07-20", 75, 90000], ["1405-07-20", 75, 90000], ["1405-07-21", 3, 4500]]
+    assert frame.DeliveryJalaliDate.tolist() == ["1405-07-22"] * 3
+    assert frame.SettlementJalaliDate.tolist() == ["1405-07-25"] * 3
+    assert physical_post.call_count == 1
+
+
+def test_physical_rescue_replaces_mixed_window_without_duplicating_turnover(physical_post, monkeypatch):
+    # Consume the concurrent futures in reverse chunk order, independent of thread timing.
+    monkeypatch.setattr(ime, "as_completed", lambda futures: reversed(list(futures)))
+    windows = []
+
+    def post(url, *, json, **kwargs):
+        bounds = json["GregorianFromDate"], json["GregorianToDate"]
+        windows.append(bounds)
+        first = physical_record()
+        second = first | {"date": "14050721", "Quantity": 5, "TotalPrice": 6000}
+        third = first | {"date": "1405/07/22", "Quantity": 2, "TotalPrice": 2400}
+        replies = {
+            ("1405/07/20", "1405/07/21"): [first, third],  # Third belongs to the next chunk.
+            ("1405/07/22", "1405/07/22"): [third],
+            ("1405/07/20", "1405/07/20"): [first],
+            ("1405/07/21", "1405/07/21"): [second],
+        }
+        return ime_response({"d": replies[bounds]})
+
+    physical_post.side_effect = post
+    frame = ime.get_all_ime_physical_trades("1405-07-20", "1405-07-22", _chunk_size=1,
+                                            _max_workers=2, _rescue_chunk_size=0)
+
+    assert sorted(windows) == [("1405/07/20", "1405/07/20"), ("1405/07/20", "1405/07/21"),
+                               ("1405/07/21", "1405/07/21"), ("1405/07/22", "1405/07/22")]
+    assert frame[["JalaliDate", "TradeVolume", "TradeValue"]].values.tolist() == [
+        ["1405-07-20", 75, 90000], ["1405-07-21", 5, 6000], ["1405-07-22", 2, 2400]]
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_physical_rescue_checks_its_own_subwindow(physical_post, strict):
+    first = physical_record()
+    physical_post.side_effect = [
+        ime_response({"d": [first | {"date": "1405/07/19"}]}),
+        ime_response({"d": [first]}),
+        ime_response({"d": [first]}),  # In the original interval, outside this rescue day.
+    ]
+    message = r"(?s)after rescue.*1405/07/21.*trading date"
+    args = dict(start_date="1405-07-20", end_date="1405-07-21", _rescue_chunk_size=0, _strict=strict)
+    if strict:
+        with pytest.raises(RuntimeError, match=message):
+            ime.get_all_ime_physical_trades(**args)
+    else:
+        with pytest.warns(RuntimeWarning, match=r"(?s)Partial history.*after rescue.*1405/07/21.*trading date"):
+            frame = ime.get_all_ime_physical_trades(**args)
+        assert frame[["JalaliDate", "TradeVolume", "TradeValue"]].values.tolist() == [["1405-07-20", 75, 90000]]
+    assert physical_post.call_count == 3
+
+
 def test_ime_option_timestamp_and_numeric_ids(monkeypatch):
     row = dict(id="00012", DT="1405/07/20", DT_en="2026-10-12", DeliveryDate="1405/08/01",
                CreateDateTime="2026-10-12T09:30:45", TradesVolume="۱٬۲۳۴", TradesValue="12,340",
