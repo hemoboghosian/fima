@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Validate each IME physical trade's source trading date against the inclusive
+  window requested. Invalid responses enter bounded rescue. Unresolved windows
+  raise in strict mode or produce the existing partial-history warning when
+  other windows succeed in non-strict mode.
 - Record the intended 1.0.0 public API and compatibility policy. Check all
   documented import paths, re-export identities, signatures, resolved type
   hints and the Codal exception in the checkout and in a fresh wheel.

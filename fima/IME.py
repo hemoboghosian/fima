@@ -3,6 +3,7 @@ import requests, json, time, threading
 import pandas as pd
 import jdatetime as jd
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from re import fullmatch as _fullmatch
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from warnings import warn as _warn
@@ -269,6 +270,8 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
     _strict : bool, default True
         Raise RuntimeError for windows still failing after rescue. False returns
         partial results with a RuntimeWarning if at least one window succeeds.
+        A missing, invalid or out-of-window source trading date rejects the
+        entire response. Each rescue request checks its own inclusive bounds.
     _verbose : bool, default False
         Print progress and failed/rescued windows.
     _rescue_chunk_size : int, default 7
@@ -340,12 +343,23 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
             records = json.loads(raw) if isinstance(raw, str) else raw
             if not isinstance(records, list):
                 raise ValueError("physical result member 'd' must contain a list")
+            start, end = from_date.replace('/', '-'), to_date.replace('/', '-')
             for record in records:
                 if not isinstance(record, dict):
                     raise ValueError('invalid physical record: expected an object')
                 missing = _IME_PHYSICAL_COLUMNS.keys() - record.keys()
                 if missing:
                     raise ValueError(f'physical record missing fields: {sorted(missing)}')
+                # The shared normalizer also accepts date prefixes. Require a whole source date.
+                source_date = str(record['date']).strip()
+                if not _fullmatch(r'\d{8}|\d{4}([/-])\d{1,2}\1\d{1,2}', source_date):
+                    raise ValueError(f'invalid physical trading date: {source_date!r}')
+                try:
+                    date = jalali_date(source_date)
+                except ValueError as exc:
+                    raise ValueError(f'invalid physical trading date: {source_date!r}') from exc
+                if not start <= date <= end:
+                    raise ValueError(f'physical trading date {date} outside requested window')
 
             return index, records, None, from_date, to_date
 
