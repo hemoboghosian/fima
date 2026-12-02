@@ -5,7 +5,7 @@ import pytest
 import fima.Funds as funds
 import fima.IME as ime
 from test.test_funds_coverage import public_fund
-from test.test_funds_http import response
+from test.test_funds_http import patch_request, response
 from test.test_funds_parent_identity import allocation_html
 
 
@@ -21,7 +21,7 @@ def test_tadbir_replaces_numeric_columns_without_changing_values(monkeypatch, va
         assert kwargs['params'] == {'basketId': 2, 'page': 1}
         return response(text=html, url=url)
 
-    monkeypatch.setattr(funds.requests, 'get', get)
+    patch_request(monkeypatch, 'get', get)
     result = funds.get_daily_asset_allocation('Fund A')
     assert result.JalaliDate.tolist() == ['1405-07-19']
     for column in ['TopFiveStocks', 'OtherStocks', 'Bonds', 'CDs', 'CashAndBank', 'FundUnits', 'OtherAssets']:
