@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Default `get_tickers(tse=True, ifb=True, details=False)` to both exchanges.
+  Existing explicit selections, selected index-constituent endpoints, identifiers,
+  schemas and Codal details behavior are preserved. Both markets disabled still
+  prints the diagnostic and returns an empty frame without HTTP. The selected
+  constituent universe is not an exhaustive instrument master; `details=True`
+  adds a potentially expensive metadata request for each ticker.
 - Include every tracked public Markdown guide in clean source distributions.
   Validate source/documentation bytes, offline file links, artifact exclusions
   and standalone sdist wheel builds in PR CI and before trusted publishing.

@@ -51,7 +51,7 @@
   "get_index_companies": {"module": "fima.TSETMC", "parameters": [["index", "POSITIONAL_OR_KEYWORD", "<class 'inspect._empty'>"], ["thirty_days_history", "POSITIONAL_OR_KEYWORD", "False"]]},
   "get_ticker_historical_shareholders": {"module": "fima.TSETMC", "parameters": [["ticker", "POSITIONAL_OR_KEYWORD", "None"], ["_max_workers", "POSITIONAL_OR_KEYWORD", "10"], ["ticker_instrument_code", "KEYWORD_ONLY", "None"]]},
   "get_ticker_historical_market_caps": {"module": "fima.TSETMC", "parameters": [["ticker", "POSITIONAL_OR_KEYWORD", "None"], ["_max_workers", "POSITIONAL_OR_KEYWORD", "10"], ["ticker_instrument_code", "KEYWORD_ONLY", "None"]]},
-  "get_tickers": {"module": "fima.TSETMC", "parameters": [["tse", "POSITIONAL_OR_KEYWORD", "<class 'inspect._empty'>"], ["ifb", "POSITIONAL_OR_KEYWORD", "<class 'inspect._empty'>"], ["details", "POSITIONAL_OR_KEYWORD", "False"]]},
+  "get_tickers": {"module": "fima.TSETMC", "parameters": [["tse", "POSITIONAL_OR_KEYWORD", "True"], ["ifb", "POSITIONAL_OR_KEYWORD", "True"], ["details", "POSITIONAL_OR_KEYWORD", "False"]]},
   "get_ticker_historical_data": {"module": "fima.TSETMC", "parameters": [["ticker", "POSITIONAL_OR_KEYWORD", "None"], ["ticker_instrument_code", "POSITIONAL_OR_KEYWORD", "None"], ["adjust_prices", "KEYWORD_ONLY", "False"]]},
   "get_index_historical_data": {"module": "fima.TSETMC", "parameters": [["index", "POSITIONAL_OR_KEYWORD", "<class 'inspect._empty'>"]]},
   "get_indexes_status": {"module": "fima.TSETMC", "parameters": []},

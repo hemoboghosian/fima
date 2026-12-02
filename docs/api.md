@@ -28,7 +28,7 @@
 | `get_index_companies(index, thirty_days_history=False)` | Return index-constituent quotes and optional recent closing history. |
 | `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_ticker_historical_market_caps(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Calculate daily official closing price times historical shares by exact ticker or instrument code. |
-| `get_tickers(tse, ifb, details=False)` | Discover TSE/IFB tickers from the selected index-constituent sources. |
+| `get_tickers(tse=True, ifb=True, details=False)` | Discover selected index constituents from both exchanges by default; `ifb=False` selects TSE only, `tse=False` selects IFB only. `details=True` adds per-ticker Codal requests and can be significantly more expensive. This is not an exhaustive instrument master. |
 | `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Download official TSETMC daily history with a Jalali date index. |
 | `get_index_historical_data(index)` | Return daily levels for an index selected by its exact published name. |
 | `get_indexes_status()` | Discover selected TSE/IFB index names and latest published levels. |
