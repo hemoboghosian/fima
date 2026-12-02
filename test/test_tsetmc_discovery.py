@@ -53,8 +53,10 @@ def expected_frame(urls):
     # Each source starts at index zero; concatenation deliberately retains it.
     rows = [row for url in urls for row in ROWS[url]]
     indexes = [i for url in urls for i in range(len(ROWS[url]))]
+    # The existing empty-frame concatenation retains object columns even with
+    # pandas 3 string inference; assert that schema explicitly across versions.
     result = pd.DataFrame(rows, columns=['InstrumentCode', 'Ticker', 'InstrumentName', 'Market'],
-                          index=indexes)
+                          index=indexes, dtype=object)
     result['InstrumentCode'] = result['InstrumentCode'].astype('string')
     return result
 
@@ -102,7 +104,8 @@ def test_details_preserve_metadata_schema_index_and_per_ticker_requests(discover
     expected = expected_frame([TSE_URL, IFB_URL]).set_index('Ticker')
     for column, value in zip(DETAIL_COLUMNS, ['12/29', 'Auditor', 'https://company.example',
                                             1200, 'Manufacturing']):
-        expected[column] = value
+        expected[column] = pd.Series(value, index=expected.index,
+                                     dtype=object if isinstance(value, str) else 'int64')
     pd.testing.assert_frame_equal(result, expected)
     assert discovery_provider.call_args_list == [
         call(url, timeout=15) for url in
