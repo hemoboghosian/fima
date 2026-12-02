@@ -290,9 +290,14 @@ points). The scalar risk-free function still returns a decimal rate. TickerID,
 NationalID and PhoneNumber are strings. The heterogeneous long display-value
 table remains textual; no financial type is guessed for its arbitrary labels.
 
-IME Jalali dates (including settlement strings) become canonical strings;
-Gregorian dates become datetime64[ns]. CreateDateTime keeps the complete pandas
-timestamp instead of discarding time. Quantities, prices and percentages parse
+IME Jalali dates become canonical strings. For physical credit and matched-credit
+contracts, the verified Gregorian payment due date is converted to the existing
+`SettlementJalaliDate` string. Other physical settlement dates use the existing
+Jalali convention. Missing values stay missing, and malformed dates use the
+physical report's failed-window and rescue handling.
+
+Other Gregorian date columns become datetime64[ns]. CreateDateTime keeps the
+complete pandas timestamp instead of discarding time. Quantities, prices and percentages parse
 formatted numbers; ID/ContractID/ContractCode/Code/Symbol are strings. IsActive,
 Fipiran IsCompleted and TSETMC Canceled use nullable boolean values (including
 explicit false and missing). Institutions' NationalID/SEORegisterNo/CEOMobileNo

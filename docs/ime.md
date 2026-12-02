@@ -281,6 +281,13 @@ and value bases can differ, including thousand-rial physical trade-value display
 Keep native units; do not assume price times volume equals value or that export
 and physical quotations share a scale.
 
+`SettlementJalaliDate` is a `YYYY-MM-DD` Jalali string when reported. For the
+physical report's `نسیه` (credit) and `نسیه (مچینگ)` (matched credit) contract
+types, IME provides the payment due date as Gregorian `YYYY/MM/DD`. The official
+offer notices confirm that `2026/12/30` and `2026/12/31` correspond to `1405-10-09`
+and `1405-10-10`. Other contract types keep the existing Jalali convention.
+Missing source values remain missing. [IME physical offer notices](https://www.ime.co.ir/arze.html)
+
 Internal compatibility controls remain `_chunk_size=30`, `_max_workers=2`,
 `_timeout=(20,120)`, `_max_retries=3`, `_strict=True`, `_verbose=False`,
 `_rescue_chunk_size=7`. An explicit empty list in the physical result is a
@@ -288,7 +295,9 @@ valid empty window. Every source trading date (`date`, returned as `JalaliDate`)
 must be a valid Jalali date within that request's inclusive bounds. Delivery and
 settlement dates can fall outside those bounds. A missing, malformed or
 out-of-window trading date rejects the entire response. Rescue requests use
-their own bounds, and only validated responses contribute trades. The provider
+their own bounds. A malformed settlement date or a credit payment due date
+before the row's trading date also rejects the response and enters bounded
+rescue. Only validated responses contribute trades. The provider
 can still omit in-range observations. Default strict mode raises `RuntimeError`
 if any window still fails.
 `_strict=False` returns the successful windows with a `RuntimeWarning` if
