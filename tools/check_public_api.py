@@ -1,0 +1,242 @@
+"""Verify the checked-in fima 1.0.0 candidate API against an installed wheel."""
+
+import argparse
+import builtins
+from contextlib import ExitStack
+import http.client
+from importlib import import_module, metadata
+import inspect
+import json
+from pathlib import Path
+import socket
+import ssl
+import sys
+import sysconfig
+from types import ModuleType, UnionType
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
+from unittest.mock import patch
+
+
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_100.json"
+
+
+def load_baseline():
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def check_membership(scope, actual, expected):
+    require(actual == expected,
+            f"{scope} membership: missing={sorted(expected - actual)}, "
+            f"unexpected={sorted(actual - expected)}")
+
+
+def literal_repr(value):
+    # Keep tuples distinct from lists and booleans distinct from integers.
+    if type(value) is tuple:
+        items = ", ".join(literal_repr(item) for item in value)
+        return f"({items}{',' if len(value) == 1 else ''})"
+    require(type(value) in (type(None), bool, int, float, str),
+            f"Unsupported API literal type: {type(value).__name__}")
+    return repr(value)
+
+
+def parameter_contract(function):
+    parameters = []
+    for parameter in inspect.signature(function).parameters.values():
+        entry = [parameter.name, parameter.kind.name]
+        if parameter.default is not inspect.Parameter.empty:
+            entry.append(literal_repr(parameter.default))
+        parameters.append(entry)
+    return parameters
+
+
+def annotation_name(annotation):
+    from pandas import DataFrame, Series
+
+    if annotation is DataFrame:
+        return "pandas.DataFrame"
+    if annotation is Series:
+        return "pandas.Series"
+    if annotation is type(None):
+        return "None"
+    if annotation is Ellipsis:
+        return "..."
+    if annotation is Any:
+        return "typing.Any"
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if origin in (Union, UnionType):
+        return " | ".join(sorted(annotation_name(member) for member in args))
+    if origin is Literal:
+        return f"Literal[{', '.join(literal_repr(value) for value in args)}]"
+    if origin is not None:
+        return f"{annotation_name(origin)}[{', '.join(annotation_name(arg) for arg in args)}]"
+    if annotation.__module__ == "builtins":
+        return annotation.__qualname__
+    return f"{annotation.__module__}.{annotation.__qualname__}"
+
+
+def annotation_contract(function):
+    return {name: annotation_name(hint)
+            for name, hint in get_type_hints(function, include_extras=True).items()}
+
+
+def public_paths(snapshot):
+    """Map all supported dotted symbol paths to their canonical provider paths."""
+    paths = {}
+    for canonical, contract in snapshot["functions"].items():
+        paths[canonical] = canonical
+        if contract["root"]:
+            paths["fima." + canonical.rsplit(".", 1)[1]] = canonical
+        for alias in contract.get("aliases", []):
+            paths[alias] = canonical
+    paths.update({path: path for path in snapshot["exceptions"]})
+    return paths
+
+
+def validate_api(snapshot):
+    modules = {name: import_module(name) for name in ["fima", *snapshot["modules"]]}
+    paths = public_paths(snapshot)
+    expected_names = {name: set() for name in modules}
+    for path in paths:
+        module_name, name = path.rsplit(".", 1)
+        expected_names[module_name].add(name)
+
+    root = modules["fima"]
+    check_membership("fima callables",
+                     {name for name, obj in vars(root).items()
+                      if not name.startswith("_") and callable(obj)}, expected_names["fima"])
+    check_membership("fima provider modules",
+                     {name for name, obj in vars(root).items()
+                      if not name.startswith("_") and isinstance(obj, ModuleType)
+                      and obj.__name__.startswith("fima.")},
+                     {name.rsplit(".", 1)[1] for name in snapshot["modules"]})
+    for name, export_style in snapshot["modules"].items():
+        module = modules[name]
+        require(getattr(root, name.rsplit(".", 1)[1]) is module,
+                f"{name}: provider module identity differs")
+        # Older providers use an explicit documentation boundary. Check their
+        # own definitions without treating imported implementation aids as exports.
+        if export_style == "explicit" or hasattr(module, "__all__"):
+            check_membership(f"{name}.__all__", set(getattr(module, "__all__", ())),
+                             expected_names[name])
+        else:
+            local = {symbol for symbol, obj in vars(module).items()
+                     if not symbol.startswith("_") and callable(obj)
+                     and getattr(obj, "__module__", None) == name}
+            expected_local = {symbol for symbol in expected_names[name]
+                              if snapshot["functions"].get(f"{name}.{symbol}", {}).get("defined_in") == name
+                              or f"{name}.{symbol}" in snapshot["exceptions"]}
+            check_membership(f"{name} local public definitions", local, expected_local)
+
+    objects = {}
+    for path in paths:
+        module_name, name = path.rsplit(".", 1)
+        require(hasattr(modules[module_name], name), f"{path}: missing supported import")
+        objects[path] = getattr(modules[module_name], name)
+    for path, canonical in paths.items():
+        require(objects[path] is objects[canonical], f"{path}: alias does not resolve to {canonical}")
+
+    for path, contract in snapshot["functions"].items():
+        function = objects[path]
+        require(inspect.isfunction(function), f"{path}: expected a function")
+        require(function.__module__ == contract["defined_in"],
+                f"{path}: defining module expected {contract['defined_in']}, got {function.__module__}")
+        parameters = parameter_contract(function)
+        require(parameters == contract["parameters"],
+                f"{path}: parameters expected {contract['parameters']!r}, got {parameters!r}")
+        try:
+            annotations = annotation_contract(function)
+        except NameError as error:
+            raise AssertionError(f"{path}: unresolved type hint: {error}") from error
+        require(annotations == contract["annotations"],
+                f"{path}: annotations expected {contract['annotations']!r}, got {annotations!r}")
+
+    for path, base_name in snapshot["exceptions"].items():
+        exception = objects[path]
+        base = getattr(builtins, base_name.removeprefix("builtins."))
+        require(isinstance(exception, type) and issubclass(exception, base)
+                and f"{exception.__module__}.{exception.__name__}" == path,
+                f"{path}: expected an exception derived from {base_name}")
+    return root
+
+
+def validate_imports(snapshot):
+    """Run in a fresh interpreter to check first-import HTTP, DNS and SSL state."""
+    import requests
+    import urllib3.util
+    import urllib3.util.ssl_
+
+    require("fima" not in sys.modules, "Import checks require a fresh fima interpreter")
+    watched = [
+        (ssl, "SSLContext"),
+        (ssl, "_create_default_https_context"),
+        (urllib3.util, "SSLContext"),
+        (urllib3.util.ssl_, "SSLContext"),
+        (requests.adapters, "_preloaded_ssl_context"),
+    ]
+    originals = [getattr(module, name, None) for module, name in watched]
+    blocked = [
+        (requests.Session, "request"), (requests.Session, "send"),
+        (http.client.HTTPConnection, "request"),
+        (socket.socket, "connect"), (socket.socket, "connect_ex"),
+        (socket, "getaddrinfo"), (socket, "getnameinfo"), (socket, "gethostbyaddr"),
+        (socket, "gethostbyname"), (socket, "gethostbyname_ex"),
+    ]
+    with ExitStack() as stack:
+        probes = []
+        for owner, name in blocked:
+            label = f"{owner.__name__}.{name}"
+            probe = stack.enter_context(patch.object(
+                owner, name, side_effect=AssertionError(f"{label} called during public API imports")))
+            probes.append((label, probe))
+        root = validate_api(snapshot)
+        for label, probe in probes:
+            require(not probe.called, f"{label} called during public API imports")
+    for (module, name), original in zip(watched, originals):
+        require(getattr(module, name, None) is original, f"{module.__name__}.{name} was replaced")
+    return root
+
+
+def validate_wheel(root, expected_version):
+    installed = metadata.distribution("fima")
+    imported = Path(root.__file__).resolve()
+    site_packages = Path(sysconfig.get_path("purelib")).resolve()
+    require(imported.is_relative_to(site_packages)
+            and imported == Path(installed.locate_file("fima/__init__.py")).resolve(),
+            f"Expected fima from installed wheel in {site_packages}, imported {imported}")
+    require(installed.version == expected_version,
+            f"Expected fima {expected_version}, installed {installed.version}")
+    for field, expected in {
+        "Name": "fima",
+        "Requires-Python": ">=3.10",
+        "License-Expression": "MIT",
+    }.items():
+        actual = installed.metadata[field]
+        require(actual == expected, f"{field}: expected {expected!r}, got {actual!r}")
+    development_status = [value for value in installed.metadata.get_all("Classifier", [])
+                          if value.startswith("Development Status ::")]
+    require(development_status == ["Development Status :: 5 - Production/Stable"],
+            f"Unexpected development status: {development_status!r}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wheel-version", required=True, help="Expected installed distribution version")
+    args = parser.parse_args()
+    snapshot = load_baseline()
+    root = validate_imports(snapshot)
+    validate_wheel(root, args.wheel_version)
+    print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "
+          f"verified {len(snapshot['functions'])} functions, "
+          f"{len(snapshot['exceptions'])} exceptions, {len(public_paths(snapshot))} symbol paths and "
+          f"{len(snapshot['modules'])} provider modules")
+
+
+if __name__ == "__main__":
+    main()

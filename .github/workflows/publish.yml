@@ -105,50 +105,17 @@ jobs:
               print(f"Verified {archive.name}: no private modules found")
           PY
 
-      - name: Install and smoke-test the built wheel
+      - name: Verify the public API from a fresh wheel
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          python -m venv .artifact-venv
-          .artifact-venv/bin/python -m pip install --upgrade pip
-          .artifact-venv/bin/python -m pip install dist/*.whl
-          .artifact-venv/bin/python -I - <<'PY'
-          import os
-          import sys
-          from importlib.metadata import version
-          from pathlib import Path
-          import fima
-          from fima.IFB import get_risk_free_rate
-          from fima.IME import get_all_ime_physical_trades
-          from fima.Options import ticker_info
-          from fima.TSEInstitutions import get_all_institutions
-          from fima.TSETMC import get_tickers
-          from fima import get_all_funds, get_daily_navs, get_daily_asset_allocation
-          import fima.CBI
-          from fima import get_cbi_policy_rates
-          from fima.CBI import get_cbi_policy_rates as direct_cbi_policy_rates
-
-          assert get_cbi_policy_rates is direct_cbi_policy_rates
-          from fima import get_cbi_inflation_rates, get_cbi_exchange_rates, get_cbi_ets_rates
-          from fima.CBI import (
-              get_cbi_inflation_rates as direct_cbi_inflation_rates,
-              get_cbi_exchange_rates as direct_cbi_exchange_rates,
-              get_cbi_ets_rates as direct_cbi_ets_rates,
-          )
-          assert get_cbi_inflation_rates is direct_cbi_inflation_rates
-          assert get_cbi_exchange_rates is direct_cbi_exchange_rates
-          assert get_cbi_ets_rates is direct_cbi_ets_rates
-          from fima import get_cbi_monetary_aggregates
-          from fima.CBI import get_cbi_monetary_aggregates as direct_cbi_monetary
-          assert get_cbi_monetary_aggregates is direct_cbi_monetary
-
-          installed_version = version("fima")
-          expected_version = os.environ["RELEASE_TAG"].removeprefix("v")
-          assert installed_version == expected_version
-          assert Path(fima.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
-          print("Installed version:", installed_version)
-          print("Public import smoke test passed")
-          PY
+          python -m venv "$RUNNER_TEMP/fima-wheel"
+          wheel_python="$RUNNER_TEMP/fima-wheel/bin/python"
+          "$wheel_python" -m pip install --upgrade pip
+          "$wheel_python" -m pip install dist/*.whl
+          "$wheel_python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$wheel_python" -I "$GITHUB_WORKSPACE/tools/check_public_api.py" --wheel-version "${RELEASE_TAG#v}"
 
       - name: Store verified distribution artifacts
         uses: actions/upload-artifact@v6

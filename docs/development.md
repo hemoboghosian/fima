@@ -73,3 +73,27 @@ tree. Successful builds alone therefore do not prove completeness. The expected
 inventory comes from tracked public paths, independently of generated metadata.
 This verifies reproducible declared inventory and source contents, not identical
 compressed archive bytes across build environments or timestamps.
+
+## Public API compatibility checks
+
+`test/fixtures/public_api_100.json` records the intended 1.0.0 API. Each
+function is keyed by its primary provider path, with its defining module,
+root re-export flag, additional supported paths, ordered parameter names and
+kinds, defaults where present, and resolved type hints. The file also lists
+public provider modules and the supported Codal exception with its base type.
+Type hints are compared by meaning across supported Python versions, and a
+defining module records provenance even when it is private.
+
+Review the baseline and API reference together for intentional additions or
+changes. Keep the 0.16.0 inventory as historical compatibility evidence.
+Run `python -m pytest test/test_public_api_baseline.py test/test_public_api_usability.py`
+for the candidate and historical checks, documentation and examples. Keep the
+independent financial and retrieval regressions when changing the API.
+
+CI checks the candidate inventory on Python 3.10 and 3.11. The package build
+also installs the wheel in a fresh virtual environment, runs `pip check`, and
+invokes `tools/check_public_api.py --wheel-version VERSION` with that
+environment's Python in isolated mode (`-I`) from outside the checkout.
+The checker verifies the package's installed origin and metadata, supported
+imports and signature contracts, and guards against HTTP, DNS and global SSL
+changes during import.
