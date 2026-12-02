@@ -5,7 +5,7 @@ import pytest
 import requests
 
 import fima.Funds as Funds
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def chart():
 
 def mock_chart(monkeypatch, data):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **k: response(data, url=url))
+    patch_request(monkeypatch, "get", lambda url, **k: response(data, url=url))
 
 
 @pytest.mark.parametrize("reordered", [False, True])
@@ -73,7 +73,7 @@ def test_pikad_nav_uses_named_fields(monkeypatch):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "servatfund.ir")
     data = {"Result": [{"NetAssetValue": 100, "StaticalNAV": 3, "RedemptionNAV": 2,
                         "SubscriptionNAV": 1, "Date": "2026-10-11", "Id": 999}]}
-    monkeypatch.setattr(Funds.requests, "post", lambda url, **k: response(data, url=url))
+    patch_request(monkeypatch, "post", lambda url, **k: response(data, url=url))
     assert Funds._get_daily_navs_pikad("A").to_dict("records") == [{
         "JDate": jd.date(1405, 7, 19), "Subscription": 1, "Redemption": 2,
         "Statistical": 3, "TotalNAV": 100,
@@ -91,7 +91,7 @@ def test_tadbir_asset_pages_do_not_loop_on_repeated_rows(monkeypatch):
             pytest.fail("Repeated provider page was requested indefinitely")
         return response(text=html, url=url)
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     monkeypatch.setattr(Funds.time, "sleep", lambda _: None)
     with pytest.raises(ValueError, match="Tadbir.*repeat"):
         Funds._get_daily_asset_allocation_tadbirpardaz("A")
@@ -100,7 +100,7 @@ def test_tadbir_asset_pages_do_not_loop_on_repeated_rows(monkeypatch):
 
 def test_tadbir_asset_html_without_report_is_a_schema_error(monkeypatch):
     mock_chart(monkeypatch, [])
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **k: response(text="<html>Moved</html>", url=url))
+    patch_request(monkeypatch, "get", lambda url, **k: response(text="<html>Moved</html>", url=url))
     with pytest.raises(ValueError, match="Tadbir"):
         Funds._get_daily_asset_allocation_tadbirpardaz("A")
 

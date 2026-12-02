@@ -5,7 +5,7 @@ import requests
 
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund, mabna_nav, current_assets
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 PARENT = "قابل معامله بخشی کیان"
@@ -41,7 +41,7 @@ def setup_site(monkeypatch, *, name=PARENT, items=None, page=PAGE, siblings=(), 
             row["items"]["assets"][3]["value"] = 4 if selected is None else int(selected) + 10
         return response({"data": [row], "total_count": 1}, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 
@@ -119,16 +119,16 @@ def test_ambiguous_catalog_parent_is_rejected_before_fetching_mabna(monkeypatch)
 
 def test_canonical_allocation_does_not_use_an_unverified_legacy_fallback(monkeypatch):
     setup_site(monkeypatch)
-    get = Funds.requests.get
+    get = Funds._HTTPSOnlySession.get
     calls = []
 
-    def missing_report(url, **kwargs):
+    def missing_report(session, url, **kwargs):
         calls.append(url)
         if url.endswith("/daily-assets"):
             return response(status=404, text="", url=url)
-        return get(url, **kwargs)
+        return get(session, url, **kwargs)
 
-    monkeypatch.setattr(Funds.requests, "get", missing_report)
+    monkeypatch.setattr(Funds._HTTPSOnlySession, "get", missing_report)
     with pytest.raises(ValueError, match="Mabna canonical asset"):
         Funds.get_daily_asset_allocation(PARENT)
     assert not any("/api/v1/" in url for url in calls)

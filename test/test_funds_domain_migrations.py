@@ -5,7 +5,7 @@ import requests
 
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 from .test_funds_rayan import allocation
 
 
@@ -49,7 +49,7 @@ def setup_site(monkeypatch, migration, allocation, *, registration=None, info=No
         return response([{"jalaliDate": "1405/07/19", "purchaseNAVPerShare": 3,
                           "sellNAVPerShare": 2, "statisticalNAVPerShare": 2,
                           "units": 10, "nav": 20}] if nav_data is None else nav_data, url=url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return catalog, calls
 
 

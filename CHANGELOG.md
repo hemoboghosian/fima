@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Require certificate-verified HTTPS for Funds catalog, discovery and history
+  requests. Keep the existing HTTPS hostname alternatives and reject redirects
+  to HTTP before sending them. Catalog website hosts retain their existing format.
 - Scope financial-institution HTTPS system trust to the directory host.
   Importing fima and retrieving institutions leave the application's SSL
   settings untouched. Requests CA overrides and certificate and hostname

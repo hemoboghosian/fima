@@ -6,7 +6,7 @@ import pytest
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund
 from .test_funds_parent_identity import allocation_html
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 NEXT = "/Reports/FundDailyAssetDistribution?FromDate=1405%2F01%2F01&ToDate=1405%2F07%2F19&page=2"
@@ -34,7 +34,7 @@ def setup_site(monkeypatch, links=None, *, require_dates=False):
             html = html.replace("</table>", f'<tfoot><tr><td><div class="pager"><a title="Next page"{attr}>Next</a></div></td></tr></tfoot></table>')
         return response(text=html, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 

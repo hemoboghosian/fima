@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse, parse_qs
 import re
 from email.utils import parsedate_to_datetime
+from contextlib import nullcontext
 from contextvars import ContextVar
 from numbers import Integral, Real
 from copy import deepcopy
@@ -436,14 +437,26 @@ def _retry_delay(response):
     return 0.5
 
 
+class _HTTPSOnlySession(requests.Session):
+    def send(self, request, **kwargs):
+        # Requests uses this entry point for every prepared redirect hop.
+        if not request.url.lower().startswith("https://"):
+            raise requests.exceptions.InvalidSchema(
+                f"Funds requires HTTPS for every request and redirect. Refused {request.url}",
+                request=request,
+            )
+        return super().send(request, **kwargs)
+
+
 def _request(method: str, url: str, timeout=30, **kwargs):
-    """Verified, finite requests; retry a transient GET status at most once."""
+    """Send verified HTTPS requests with at most one transient GET retry."""
     context = _fund_request_context.get()
-    client = context.get("session", requests) if context is not None else requests
+    session = context.get("session") if context is not None else None
     for attempt in range(2):
         try:
-            response = getattr(client, method.lower())(
-                url, timeout=timeout, verify=True, allow_redirects=True, **kwargs)
+            with (nullcontext(session) if session is not None else _HTTPSOnlySession()) as client:
+                response = getattr(client, method.lower())(
+                    url, timeout=timeout, verify=True, allow_redirects=True, **kwargs)
         except requests.RequestException as exc:
             raise type(exc)(f"Funds {method} {url}: {exc}",
                             request=exc.request, response=exc.response) from exc
@@ -553,8 +566,8 @@ def get_tsetmc_funds(fund_type: int | float | str) -> pd.DataFrame:
 
     Raises ValueError for invalid identifiers, JSON or record/envelope schema;
     requests.RequestException subclasses for transport and HTTP failures.
-    HTTPS certificates are verified; requests have a finite timeout and at
-    most one retry for a short transient GET status, as in other Funds APIs.
+    Requests and redirects require verified HTTPS. Requests have a finite
+    timeout and at most one retry for a short transient GET status.
     """
     fund_type = _tsetmc_fund_type(fund_type)
     url = f"https://cdn.tsetmc.com/api/Fund/GetFunds/{fund_type}"
@@ -614,7 +627,8 @@ def get_tsetmc_fund_details(fund_name: str | int | float | None=None, *, fund_ty
     Raises ValueError for invalid/conflicting selectors, missing/ambiguous names,
     invalid JSON, malformed records or mismatched registration; requests.RequestException subclasses
     for transport and HTTP failures, including provider not-found HTTP errors.
-    Uses the same verified, finite, bounded-retry transport as other Funds APIs.
+    Requests and redirects require verified HTTPS, with finite timeouts and
+    the same bounded retries as other Funds APIs.
     """
     if reg_no is not None:
         if fund_name is not None or fund_type is not None:
@@ -718,17 +732,9 @@ def _build_base_urls(website: str) -> list:
     host = _normalize_website_host(website)
     if host is None:
         return []
-    hosts = [host]
-    # Try without www if the website has www.
+    base_urls = [f"https://{host}"]
     if host.startswith("www."):
-        hosts.append(host[4:])
-    # Do NOT automatically add www. for all websites.
-    # Many Iranian fund APIs fail with www.
-    hosts = list(dict.fromkeys(hosts))
-    base_urls = []
-    for h in hosts:
-        base_urls.append(f"https://{h}")
-        base_urls.append(f"http://{h}")
+        base_urls.append(f"https://{host[4:]}")
     return base_urls
 
 
@@ -1799,7 +1805,7 @@ def _get_fund_history(fund_name, allocation):
     if fund_name == "صندوق تثبیت بازار سرمایه":
         raise ValueError(f"Fund does not have {kind}: {fund_name}")
     website = row["WebsiteAddress"]
-    session = requests.Session()
+    session = _HTTPSOnlySession()
     token = _fund_request_context.set({"row": row, "catalog": all_funds, "session": session})
     try:
         website = _history_website(website, all_funds)
@@ -1883,7 +1889,8 @@ def get_daily_navs(fund_name: str) -> pd.DataFrame:
         history rather than an underlying basket. Rahkar daily NAV is
         temporarily unsupported while its source-field meanings are unverified.
     requests.RequestException
-        For connection, timeout, certificate, or HTTP errors from a provider.
+        For connection, timeout, certificate, HTTP or access-rejection errors.
+        A redirect to HTTP raises requests.exceptions.InvalidSchema.
 
     Usage
     -----
@@ -1925,8 +1932,8 @@ def get_daily_asset_allocation(fund_name: str) -> pd.DataFrame:
         exposing only market-maker baskets does not supply aggregate daily
         allocation for the parent fund.
     requests.RequestException
-        For connection, timeout, certificate, HTTP errors or an explicit WAF
-        access-rejection page from a provider.
+        For connection, timeout, certificate, HTTP or access-rejection errors.
+        A redirect to HTTP raises requests.exceptions.InvalidSchema.
 
     Usage
     -----
@@ -1961,6 +1968,7 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
     ------
     requests.RequestException
         For connection, timeout, certificate, or HTTP errors from Fipiran.
+        A redirect to HTTP raises requests.exceptions.InvalidSchema.
     ValueError
         If the catalog or fund-type response is empty or malformed.
 
@@ -1968,8 +1976,9 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
     -----
     This function uses a live external data source, so network or provider
     availability can affect the result.
-    HTTPS certificates are verified. A migrated fund website or invalid
-    certificate may prevent retrieval even when other funds remain reachable.
+    Requests and redirects require verified HTTPS. WebsiteAddress records the
+    published host in the existing catalog format, including hosts originally
+    advertised with HTTP. Website discovery uses HTTPS for those hosts too.
     """
     url = "https://www.fipiran.ir/services/fund/fundcompare"
     response = _request("POST", url, json={"regNos": [], "showMarketMakers": True})

@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 import requests
 import fima.Funds as Funds
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 from .test_funds_coverage import public_fund
 from .test_funds_rayan import allocation
 
@@ -33,7 +33,7 @@ def setup_site(monkeypatch, items, *, instrument="123456789", registration="1078
                               "sellNAVPerShare": selected, "statisticalNAVPerShare": selected,
                               "units": 10, "nav": selected * 10}], url=url)
         pytest.fail("Unexpected request: " + url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 
