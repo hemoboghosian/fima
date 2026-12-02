@@ -68,7 +68,7 @@ jobs:
         run: python -m pytest -m "not integration" --strict-markers
 
       - name: Build wheel and source distribution
-        run: python -m build
+        run: python tools/check_package.py --output-dir dist
 
       - name: Validate package metadata
         run: python -m twine check --strict dist/*
