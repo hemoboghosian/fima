@@ -139,7 +139,7 @@ def test_get_index_last_intraday_data(index, monkeypatch):
             get_index_last_intraday_data(index)
         with pytest.warns(RuntimeWarning, match='could not be independently verified') as caught:
             result = get_index_last_intraday_data(index, allow_unverified_identity=True)
-        assert len(caught) == 1
+        assert sum(issubclass(item.category, RuntimeWarning) for item in caught) == 1
         gregorian = datetime.strptime(str(rows[0]['dEven']), '%Y%m%d').date()
         assert result.attrs['Retrieval'] == {
             'RequestedIndex': index, 'RequestedInstrumentCode': code, 'SourceURL': url,

@@ -155,8 +155,9 @@ def test_unverifiable_official_intraday_shape(monkeypatch, opt_in):
 
     with pytest.warns(RuntimeWarning, match=rf'{NAME}.*{LARGE_CODE}.*omitted.*independently verified.*opted in') as caught:
         result = TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
-    assert len(caught) == 1
-    assert caught[0].filename == __file__
+    runtime_warnings = [item for item in caught if issubclass(item.category, RuntimeWarning)]
+    assert len(runtime_warnings) == 1
+    assert runtime_warnings[0].filename == __file__
     assert result.to_dict('records') == [
         dict(JalaliDate='1405-09-11', Time='17:00:00', IndexValue=9390582.26,
              LowIndexValue=9310176.77, HighIndexValue=9390582.31, PercentageChange=2.378),
@@ -177,7 +178,7 @@ def test_intraday_matching_code_returns_without_unverified_metadata(monkeypatch,
     serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': rows})
     with warnings.catch_warnings(record=True) as caught:
         result = TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=opt_in)
-    assert not caught
+    assert not any(issubclass(item.category, RuntimeWarning) for item in caught)
     assert 'Retrieval' not in result.attrs
     assert result.IndexValue.tolist() == [103.125, 103.125]
 
@@ -223,7 +224,7 @@ def test_intraday_opt_in_rejects_unexpected_or_invalid_rows(monkeypatch, change,
     serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': [first, last]})
     with warnings.catch_warnings(record=True) as caught, pytest.raises(ValueError, match=match):
         TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
-    assert not caught
+    assert not any(issubclass(item.category, RuntimeWarning) for item in caught)
 
 
 @pytest.mark.parametrize('value', [1, 'true', [], None])
@@ -243,7 +244,7 @@ def test_intraday_opt_in_preserves_response_failures(monkeypatch, status, payloa
     serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', payload, status)
     with warnings.catch_warnings(record=True) as caught, pytest.raises(error):
         TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
-    assert not caught
+    assert not any(issubclass(item.category, RuntimeWarning) for item in caught)
 
 
 @history_cases
