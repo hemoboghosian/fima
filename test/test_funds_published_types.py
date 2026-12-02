@@ -5,7 +5,7 @@ import pytest
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund, normal_chart, chart
 from .test_funds_parent_identity import allocation_html
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 KINDS = ["جسورانه", "خصوصی", "پروژه‌ای", "زمین و ساختمان"]
@@ -25,7 +25,7 @@ def test_published_histories_are_not_rejected_by_fund_category(monkeypatch, kind
             return response(text=allocation_html(7), url=url)
         return response([chart(70, "")] if "Combination" in url else normal_chart(3), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     result = (Funds.get_daily_asset_allocation if assets else Funds.get_daily_navs)("Fund A")
     assert result.JalaliDate.tolist() == ["1405-07-19"]
     assert result["TopFiveStocks" if assets else "SubscriptionNAV"].tolist() == [7 if assets else 3]
@@ -50,6 +50,6 @@ def test_absent_provider_remains_an_explicit_unsupported_error(monkeypatch, asse
 
 def test_published_category_does_not_hide_malformed_reports(monkeypatch):
     public_fund(monkeypatch, "گروه رایانه تدبیر پرداز", kind="پروژه‌ای")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(text="<html>No report</html>", url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(text="<html>No report</html>", url=url))
     with pytest.raises(ValueError, match="Tadbir asset report.*malformed"):
         Funds.get_daily_asset_allocation("Fund A")

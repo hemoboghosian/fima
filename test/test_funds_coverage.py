@@ -6,7 +6,7 @@ import pytest
 import requests
 
 import fima.Funds as Funds
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 def public_fund(monkeypatch, provider, *, name="Fund A", kind="در سهام", group=0):
@@ -20,8 +20,6 @@ def public_fund(monkeypatch, provider, *, name="Fund A", kind="در سهام", g
 
     monkeypatch.setattr(Funds, "get_all_funds", catalog)
     monkeypatch.setattr(Funds, "_detect_website_developer", lambda website: provider)
-    # Keep transport mocks shared by module-level and scoped-session requests.
-    monkeypatch.setattr(Funds.requests.Session, "get", lambda self, url, **kwargs: Funds.requests.get(url, **kwargs))
     return calls
 
 
@@ -45,7 +43,7 @@ def test_public_rayan_marketmaker_uses_aggregate_nav(monkeypatch):
                               "fundCapital": 5, "totalAssetsValue": 50}], url=url)
         pytest.fail("Aggregate fund request must not read an underlying basket")
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("Fund A").to_dict("records") == [{
         "JalaliDate": "1405-07-19", "SubscriptionNAV": 11, "RedemptionNAV": 10,
         "StatisticalNAV": 9, "TotalNAV": 50}]
@@ -61,7 +59,7 @@ def test_rayan_marketmaker_allocation_does_not_return_a_basket(monkeypatch):
         calls.append(url)
         return response([{"fundId": 1, "fundName": "Unrelated basket"}], url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(NotImplementedError, match="fund.*Fund A"):
         Funds.get_daily_asset_allocation("Fund A")
     assert len(calls) == 1 and calls[0].endswith("/fundItems")
@@ -81,7 +79,7 @@ def test_public_rayan_resolves_identity_and_catalog_only_once(monkeypatch):
                           "sellNAVPerShare": 2, "statisticalNAVPerShare": 2,
                           "units": 10, "nav": 20}], url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("Fund A")["TotalNAV"].tolist() == [20]
     assert len(catalog_calls) == 1
     assert len(calls) == 2
@@ -101,7 +99,7 @@ def test_tadbir_identity_comes_from_website_not_catalog_group(monkeypatch, kind)
         data = [chart(80, "")] if "CombinationOfFundAssets" in url else normal_chart(8)
         return response(data, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("Fund A")["TotalNAV"].tolist() == [80]
     assert len(catalog_calls) == 1
     assert sum(url == "https://fund.example" for url, _ in calls) == 1
@@ -120,7 +118,7 @@ def test_tadbir_missing_ambiguous_or_invalid_identity_is_not_defaulted(monkeypat
             return response(text='<select id="basketId">' + options + '</select>', url=url)
         return response([chart(80, "")] if "Combination" in url else normal_chart(8), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(ValueError, match="Tadbir.*identity"):
         Funds.get_daily_navs("Fund A")
 
@@ -129,7 +127,7 @@ def test_current_tadbir_leveraged_schema_without_legacy_common_series(monkeypatc
     names = ["صدور", "آماری", "ابطال", "صدور ممتاز", "ابطال ممتاز", "آماری ممتاز"]
     data = [chart(value, name) for value, name in enumerate(names, 1)]
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(data[::-1], url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(data[::-1], url=url))
     result = Funds._get_leveraged_daily_navs_per_share_tadbirpardaz("A")
     assert result.to_dict("records") == [{
         "Subscription": 1, "Statistical": 2, "Redemption": 3,
@@ -146,7 +144,7 @@ def mabna_nav():
 def test_mabna_nav_fields_are_named_not_positional(monkeypatch):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
     data = dict(reversed(list(mabna_nav().items())))
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response({"data": [data]}, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response({"data": [data]}, url=url))
     assert Funds._get_daily_navs_mabna("A").to_dict("records") == [{
         "JDate": jd.date(1405, 7, 19), "Subscription": 3, "Redemption": 2,
         "Statistical": 2, "TotalSubscriptionNAV": 30}]
@@ -175,7 +173,7 @@ def test_current_mabna_allocation_and_complete_pagination(monkeypatch):
         return response({"data": [current_assets(f"2026-10-{12-page:02d}")],
                          "total_count": 2}, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     result = Funds.get_daily_asset_allocation("Fund A")
     assert result["JalaliDate"].tolist() == ["1405-07-19", "1405-07-18"]
     assert result["Stocks"].tolist() == [4, 4]
@@ -200,7 +198,7 @@ def test_mabna_legacy_allocation_is_retained(monkeypatch):
             return response(status=404, text="", url=url)
         return response([{"values": [{"date": "1405/07/19", "assets": assets}]}], url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds._get_daily_asset_allocation_mabna("A")["Stocks"].tolist() == [4]
     assert calls[-1].endswith("/api/v1/overall/allassetsdaily.json")
 
@@ -214,7 +212,7 @@ def test_new_mabna_endpoint_transport_errors_do_not_fall_back(monkeypatch, error
         calls.append(url)
         raise error("unavailable")
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(error):
         Funds._get_daily_asset_allocation_mabna("A")
     assert calls == ["https://fund.example/api/v2/public/reports/daily-assets"]
@@ -222,7 +220,7 @@ def test_new_mabna_endpoint_transport_errors_do_not_fall_back(monkeypatch, error
 
 def test_mabna_repeated_page_is_an_error(monkeypatch):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(
         {"data": [current_assets()], "total_count": 3}, url=url))
     with pytest.raises(ValueError, match="Mabna.*repeat"):
         Funds._get_daily_asset_allocation_mabna("A")
@@ -232,7 +230,7 @@ def test_mabna_malformed_current_assets_are_not_silently_empty(monkeypatch):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
     data = copy.deepcopy(current_assets())
     del data["items"]["assets"][0]["percentage"]
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response({"data": [data]}, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response({"data": [data]}, url=url))
     with pytest.raises(ValueError, match="Mabna"):
         Funds._get_daily_asset_allocation_mabna("A")
 
@@ -248,7 +246,7 @@ def test_single_unrelated_provider_identity_is_never_used(monkeypatch, provider,
         assert url.endswith(path)
         return response(items, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(NotImplementedError, match="identity.*Fund A"):
         Funds.get_daily_asset_allocation("Fund A")
 
@@ -256,7 +254,7 @@ def test_single_unrelated_provider_identity_is_never_used(monkeypatch, provider,
 @pytest.mark.parametrize("error", [requests.ReadTimeout, requests.exceptions.SSLError])
 def test_public_request_context_is_reset_after_transport_error(monkeypatch, error):
     public_fund(monkeypatch, "شرکت رایان هم افزا")
-    monkeypatch.setattr(Funds.requests, "get", lambda *args, **kwargs: (_ for _ in ()).throw(error("unavailable")))
+    patch_request(monkeypatch, "get", lambda *args, **kwargs: (_ for _ in ()).throw(error("unavailable")))
     with pytest.raises(error):
         Funds.get_daily_navs("Fund A")
     assert Funds._fund_request_context.get() is None
@@ -268,7 +266,7 @@ def test_rayan_aggregate_checks_each_record(monkeypatch):
                 "sellNAVPerShare": 10, "statisticNav": 9, "fundCapital": 5, "totalAssetsValue": 50}
     incomplete = dict(complete, jalaliDate="1405/07/18")
     del incomplete["fundCapital"]
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response([complete, incomplete], url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response([complete, incomplete], url=url))
     with pytest.raises(ValueError, match="Rayan aggregate"):
         Funds.get_daily_navs("Fund A")
 
@@ -283,7 +281,7 @@ def test_rayan_converted_fund_name_remains_compatible(monkeypatch):
                           "sellNAVPerShare": 2, "statisticalNAVPerShare": 2,
                           "units": 10, "nav": 20}], url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("مشترک عقیق")["TotalNAV"].tolist() == [20]
 
 
@@ -309,7 +307,7 @@ def test_connections_reused_within_download_and_closed_between_funds(monkeypatch
         def close(self):
             self.closed = True
 
-    monkeypatch.setattr(Funds.requests, "Session", Session)
+    monkeypatch.setattr(Funds, "_HTTPSOnlySession", Session)
     for _ in range(2):
         assert Funds.get_daily_navs("Fund A")["TotalNAV"].tolist() == [20]
     assert len(sessions) == 2
@@ -322,7 +320,7 @@ def test_tadbir_identical_chart_repeats_are_lossless(monkeypatch):
     for item in data:
         item["List"].append(copy.deepcopy(item["List"][0]))
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "fund.example")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(data, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(data, url=url))
     assert Funds._get_daily_navs_per_share_tadbirpardaz("A").to_dict("records") == [{
         "Subscription": 8, "Statistical": 9, "Redemption": 10, "JDate": jd.date(1405, 7, 19)}]
 
@@ -338,7 +336,7 @@ def test_tadbir_parent_identity_can_be_in_a_second_selector(monkeypatch):
         assert "basketId=1" in url
         return response([chart(80, "")] if "Combination" in url else normal_chart(8), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("Fund A")["TotalNAV"].tolist() == [80]
 
 
@@ -355,7 +353,7 @@ def test_tadbir_sector_alias_resolves_by_exact_catalog_ticker(monkeypatch, displ
         assert "basketId=2" in url
         return response([chart(80, "")] if "Combination" in url else normal_chart(8), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("بخشی فلزات کیمیا")["TotalNAV"].tolist() == [80]
 
 
@@ -369,7 +367,7 @@ def test_rayan_fixed_income_display_name_remains_compatible(monkeypatch):
                           "sellNAVPerShare": 2, "statisticalNAVPerShare": 2,
                           "units": 10, "nav": 20}], url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_navs("در اوراق بهادار با درآمد ثابت آریا")["TotalNAV"].tolist() == [20]
 
 
@@ -391,7 +389,7 @@ def test_tadbir_allocation_selects_basket_and_preserves_option_holdings(monkeypa
         assert kwargs["params"] == {"basketId": 8, "page": 1}
         return response(text=html, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     result = Funds.get_daily_asset_allocation("Fund A")
     assert result["Options"].tolist() == [1000]
     assert result["OptionsWeight"].tolist() == [2.0]
@@ -403,7 +401,7 @@ def test_mabna_nav_checks_each_record(monkeypatch):
     complete = mabna_nav()
     incomplete = dict(complete, date_time="2026-10-10T23:59:59+03:30")
     del incomplete["purchase_price"]
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response({"data": [complete, incomplete]}, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response({"data": [complete, incomplete]}, url=url))
     with pytest.raises(ValueError, match="Missing Mabna NAV"):
         Funds._get_daily_navs_mabna("A")
 
@@ -413,6 +411,6 @@ def test_mabna_missing_core_asset_on_a_date_is_not_returned_as_nan(monkeypatch):
     complete = current_assets()
     incomplete = current_assets("2026-10-10")
     incomplete["items"]["assets"] = [a for a in incomplete["items"]["assets"] if a["asset_name"] != "سهام"]
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response({"data": [complete, incomplete]}, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response({"data": [complete, incomplete]}, url=url))
     with pytest.raises(ValueError, match="Missing Mabna asset"):
         Funds._get_daily_asset_allocation_mabna("A")

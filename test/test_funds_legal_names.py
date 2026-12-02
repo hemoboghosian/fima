@@ -2,7 +2,7 @@
 import pytest
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund, mabna_nav, current_assets
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 from .test_funds_rayan import allocation
 
 
@@ -28,7 +28,7 @@ def test_verified_fixed_income_spelling_matches_public_identity(monkeypatch, cat
         return response([{"jalaliDate": "1405/07/19", "purchaseNAVPerShare": 3,
                           "sellNAVPerShare": 2, "statisticalNAVPerShare": 2,
                           "units": 10, "nav": 20}], url=url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     result = (Funds.get_daily_asset_allocation if assets else Funds.get_daily_navs)(catalog_name)
     assert result.JalaliDate.tolist() == ["1405-07-19"]
     assert result["Stocks" if assets else "SubscriptionNAV"].tolist() == [
@@ -37,6 +37,6 @@ def test_verified_fixed_income_spelling_matches_public_identity(monkeypatch, cat
 
 def test_fixed_income_spelling_does_not_match_a_different_brand(monkeypatch):
     public_fund(monkeypatch, "شرکت رایان هم افزا", name="در اوراق بهادار با در آمد ثابت آریا")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response([{"fundId": 8, "fundName": "درآمد ثابت دیگر"}], url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response([{"fundId": 8, "fundName": "درآمد ثابت دیگر"}], url=url))
     with pytest.raises(NotImplementedError, match="identity"):
         Funds.get_daily_navs("در اوراق بهادار با در آمد ثابت آریا")

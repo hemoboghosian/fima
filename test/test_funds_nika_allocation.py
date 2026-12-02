@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 import requests
 import fima.Funds as Funds
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 from .test_funds_coverage import public_fund
 
 CONFIG = {"apiPath": "api.example", "hivePath": "vhive/HivePortal", "oakPath": "voak/oak/v1/api/public",
@@ -51,7 +51,7 @@ def test_public_nika_historical_allocation_keeps_amounts_weights_and_effective_d
         assert params["pamCode"] == "80166446"
         rows = [record()] if params["toDate"] == "2026-10-20" else [record("2026-07-20")]
         return response(rows, url=url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     result = Funds.get_daily_asset_allocation("Fund A")
     assert result.JalaliDate.tolist() == ["1405-07-27", "1405-04-29"]
     assert len(calls) == 2
@@ -69,7 +69,7 @@ def test_public_nika_historical_allocation_keeps_amounts_weights_and_effective_d
 def test_nika_explicit_null_amount_is_missing_and_zero_is_zero(monkeypatch):
     setup_site(monkeypatch, inception="1405-07-27")
     row = record();row.update(bond=None, bondPercent=None, otherStock="۰", otherStockPercent="۰")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response([row], url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response([row], url=url))
     result = Funds.get_daily_asset_allocation("Fund A")
     assert pd.isna(result.Bonds.iloc[0]) and pd.isna(result.BondsWeight.iloc[0])
     assert result.OtherStocks.tolist() == [0]
@@ -85,7 +85,7 @@ def test_nika_rejects_malformed_or_conflicting_reports(monkeypatch, change):
     if change == "outside_window": row["onDate"] = "2000-01-01"
     if change == "duplicate": rows.append({**row, "bond": 42})
     if change == "wrong_shape": rows = {"unknown": []}
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(rows, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(rows, url=url))
     with pytest.raises(ValueError, match="Nika|provider"):
         Funds.get_daily_asset_allocation("Fund A")
 
@@ -96,7 +96,7 @@ def test_nika_preserves_transport_errors_without_other_endpoints(monkeypatch, er
     calls = []
     def get(url, **kwargs):
         calls.append(url);raise error
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(type(error)):
         Funds.get_daily_asset_allocation("Fund A")
     assert len(calls) == 1
@@ -108,7 +108,7 @@ def test_nika_waf_response_is_explicit_access_rejection(monkeypatch):
     def get(url, **kwargs):
         calls.append(url)
         return response(text='<html><head><title>WAF</title></head><body>The URL requested was rejected.</body></html>', url=url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(requests.RequestException, match="access.*rejected|WAF"):
         Funds.get_daily_asset_allocation("Fund A")
     assert len(calls) == 1
@@ -116,7 +116,7 @@ def test_nika_waf_response_is_explicit_access_rejection(monkeypatch):
 
 def test_json_containing_a_waf_title_is_not_an_access_rejection(monkeypatch):
     data = {"description": "<title>WAF</title>"}
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response(data, url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response(data, url=url))
     assert Funds._safe_get_json("https://fund.example/public") == data
 
 
@@ -129,14 +129,14 @@ def test_nika_empty_windows_do_not_truncate_older_history(monkeypatch):
         rows = [] if kwargs["params"]["toDate"] == "2026-10-20" else [record("2026-07-20")]
         return response(rows, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     assert Funds.get_daily_asset_allocation("Fund A").JalaliDate.tolist() == ["1405-04-29"]
     assert len(calls) == 2
 
 
 def test_nika_entirely_empty_history_is_a_public_error(monkeypatch):
     setup_site(monkeypatch, inception="1405-07-27")
-    monkeypatch.setattr(Funds.requests, "get", lambda url, **kwargs: response([], url=url))
+    patch_request(monkeypatch, "get", lambda url, **kwargs: response([], url=url))
     with pytest.raises(ValueError, match="No Nika historical"):
         Funds.get_daily_asset_allocation("Fund A")
 
@@ -153,7 +153,7 @@ def test_nika_missing_provider_history_is_not_silently_skipped(monkeypatch, stat
         calls.append(url)
         return response({"message": message}, status=status, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(requests.HTTPError):
         Funds.get_daily_asset_allocation("Fund A")
     assert len(calls) == 1
@@ -163,7 +163,7 @@ def test_legacy_nika_nav_configuration_does_not_invent_an_oak_endpoint(monkeypat
     config = {key: value for key, value in CONFIG.items() if key != "oakPath"}
     assert "oakPath" not in Funds._extract_nika_config_from_html(json.dumps(config))
     setup_site(monkeypatch, config=config)
-    monkeypatch.setattr(Funds.requests, "get", lambda *a, **k: pytest.fail("No published Oak endpoint"))
+    patch_request(monkeypatch, "get", lambda *a, **k: pytest.fail("No published Oak endpoint"))
     with pytest.raises(NotImplementedError, match="Nika allocation configuration"):
         Funds.get_daily_asset_allocation("Fund A")
 
@@ -171,6 +171,6 @@ def test_legacy_nika_nav_configuration_does_not_invent_an_oak_endpoint(monkeypat
 @pytest.mark.parametrize("inception", [None, "bad-date", "1406-01-01"])
 def test_nika_does_not_invent_fiscal_year_bounds(monkeypatch, inception):
     setup_site(monkeypatch, inception=inception)
-    monkeypatch.setattr(Funds.requests, "get", lambda *a, **k: pytest.fail("No valid inception bound"))
+    patch_request(monkeypatch, "get", lambda *a, **k: pytest.fail("No valid inception bound"))
     with pytest.raises(ValueError, match="inception|Inception|Nika"):
         Funds.get_daily_asset_allocation("Fund A")

@@ -25,10 +25,7 @@ def test_normalize_website_host_helper():
 
 
 def test_build_base_urls_helper():
-    urls = Funds._build_base_urls("emacofund.ir")
-
-    assert "https://emacofund.ir" in urls
-    assert "http://emacofund.ir" in urls
+    assert Funds._build_base_urls("emacofund.ir") == ["https://emacofund.ir"]
 
 
 def test_get_fund_row_success():

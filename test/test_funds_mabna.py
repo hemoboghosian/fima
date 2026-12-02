@@ -5,7 +5,7 @@ import jdatetime as jd
 import pytest
 
 import fima.Funds as Funds
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def current_mabna(monkeypatch):
         rows = [record] if params["end_date"] >= "2026-10-11" else []
         return response({"data": rows}, url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 

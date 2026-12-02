@@ -4,7 +4,7 @@ import pytest
 
 import fima.Funds as Funds
 from .test_funds_coverage import normal_chart, chart, public_fund
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 
 
 NAME = "بخشی صنایع آزمون"
@@ -43,7 +43,7 @@ def site(monkeypatch, options, *, title=NAME, defaults="var portfolioId = 8;"):
         value = int(url.rsplit("=", 1)[-1])
         return response([chart(value, "")] if "Combination" in url else normal_chart(value), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 

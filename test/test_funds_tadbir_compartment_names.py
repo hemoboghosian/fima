@@ -3,7 +3,7 @@ import pytest
 
 import fima.Funds as Funds
 from .test_funds_coverage import public_fund, normal_chart, chart
-from .test_funds_http import response
+from .test_funds_http import patch_request, response
 from .test_funds_parent_identity import allocation_html
 
 
@@ -26,7 +26,7 @@ def site(monkeypatch, options, name=NAME):
         value = int(url.rsplit("=", 1)[-1])
         return response([chart(value, "")] if "Combination" in url else normal_chart(value), url=url)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 

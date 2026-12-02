@@ -6,6 +6,7 @@ import requests
 
 import fima
 import fima.Funds as Funds
+from .test_funds_http import patch_request
 
 
 GROUPS = {6, 7, 4, 11, 12, 14, 13, 5, 16, 17}
@@ -32,7 +33,7 @@ def mock_catalogs(monkeypatch, catalogs=None, failed_group=None):
         response._content_consumed = True
         return response
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     monkeypatch.setattr(Funds.time, "sleep", lambda _: None)
     return calls
 

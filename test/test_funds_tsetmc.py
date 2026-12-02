@@ -11,6 +11,7 @@ import requests
 
 import fima
 import fima.Funds as Funds
+from .test_funds_http import patch_request
 
 
 BASE_URL = "https://cdn.tsetmc.com/api/Fund"
@@ -48,7 +49,7 @@ def mock_get(monkeypatch, data=None, *, status=200, text=None):
         response._content_consumed = True
         return response
 
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     return calls
 
 
@@ -159,7 +160,7 @@ def test_public_errors_keep_provider_context(monkeypatch, function, arg):
     def unavailable(*args, **kwargs):
         raise requests.Timeout("provider unavailable")
 
-    monkeypatch.setattr(Funds.requests, "get", unavailable)
+    patch_request(monkeypatch, "get", unavailable)
     with pytest.raises(requests.Timeout, match="cdn.tsetmc.com"):
         getattr(Funds, function)(arg)
 

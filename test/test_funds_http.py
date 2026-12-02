@@ -22,6 +22,10 @@ def response(data=None, *, status=200, text=None, headers=None, url="https://fun
     return result
 
 
+def patch_request(monkeypatch, method, handler):
+    monkeypatch.setattr(Funds._HTTPSOnlySession, method, lambda self, *args, **kwargs: handler(*args, **kwargs))
+
+
 @pytest.fixture
 def catalog():
     return {"items": [{
@@ -44,8 +48,8 @@ def mock_catalog(monkeypatch, catalog, types=None):
         calls.append(("POST", url, kwargs))
         return response(catalog)
 
-    monkeypatch.setattr(Funds.requests, "get", get)
-    monkeypatch.setattr(Funds.requests, "post", post)
+    patch_request(monkeypatch, "get", get)
+    patch_request(monkeypatch, "post", post)
     return calls
 
 
@@ -63,7 +67,8 @@ def test_catalog_uses_provider_post_contract_and_optional_weights(monkeypatch, c
 
 @pytest.mark.parametrize("website,expected", [
     (None, None), ([], None), (["fund.example", "other.example"], "fund.example"),
-    ("https://fund.example/home", "fund.example"), ([None], None),
+    ("https://fund.example/home", "fund.example"), (["http://fund.example/home"], "fund.example"),
+    ([None], None),
 ])
 def test_catalog_website_shapes(monkeypatch, catalog, website, expected):
     catalog["items"][0]["websiteAddress"] = website
@@ -80,7 +85,7 @@ def test_catalog_rejects_missing_or_empty_schema(monkeypatch, data):
 
 
 def test_fund_types_are_keyed_independently_of_json_order(monkeypatch):
-    monkeypatch.setattr(Funds.requests, "get", lambda *a, **k: response(
+    patch_request(monkeypatch, "get", lambda *a, **k: response(
         {"items": [{"name": "Equity", "isActive": True, "fundType": 1}]}
     ))
     assert Funds._get_fund_types().iloc[0].to_dict() == {
@@ -92,7 +97,7 @@ def test_fund_types_are_keyed_independently_of_json_order(monkeypatch):
 def test_probe_preserves_transport_failures(monkeypatch, error):
     def get(*args, **kwargs):
         raise error("provider unavailable")
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(error, match="fund.example"):
         Funds._safe_get_json("https://fund.example/api")
 
@@ -103,7 +108,7 @@ def test_probe_preserves_terminal_http_errors(monkeypatch, status):
     def get(*args, **kwargs):
         calls.append(1)
         return response(status=status, text="", headers={"Retry-After": "120"})
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     monkeypatch.setattr(Funds.time, "sleep", lambda _: None)
     with pytest.raises(requests.HTTPError) as exc:
         Funds._safe_get_json("https://fund.example/api")
@@ -115,7 +120,7 @@ def test_probe_preserves_terminal_http_errors(monkeypatch, status):
 
 @pytest.mark.parametrize("status", [404, 405])
 def test_probe_can_reject_missing_endpoints(monkeypatch, status):
-    monkeypatch.setattr(Funds.requests, "get", lambda *a, **k: response(status=status, text=""))
+    patch_request(monkeypatch, "get", lambda *a, **k: response(status=status, text=""))
     assert Funds._safe_get_json("https://fund.example/api") is None
 
 
@@ -125,7 +130,7 @@ def test_get_retries_one_transient_status_and_verifies_tls(monkeypatch):
     def get(url, **kwargs):
         calls.append(kwargs)
         return next(replies)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     monkeypatch.setattr(Funds.time, "sleep", lambda _: None)
     assert Funds._safe_get_json("https://fund.example/api") == {"data": [1]}
     assert len(calls) == 2
@@ -137,7 +142,7 @@ def test_post_does_not_retry_or_hide_rate_limit(monkeypatch):
     def post(*args, **kwargs):
         calls.append(kwargs)
         return response(status=429, text="")
-    monkeypatch.setattr(Funds.requests, "post", post)
+    patch_request(monkeypatch, "post", post)
     with pytest.raises(requests.HTTPError):
         Funds._safe_post_json("https://fund.example/api", {})
     assert len(calls) == 1
@@ -149,7 +154,7 @@ def test_get_retry_is_bounded(monkeypatch):
     def get(url, **kwargs):
         calls.append(url)
         return response(status=503, text="", url=url)
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     monkeypatch.setattr(Funds.time, "sleep", delays.append)
     with pytest.raises(requests.HTTPError):
         Funds._safe_get_json("https://fund.example/api")
@@ -158,7 +163,7 @@ def test_get_retry_is_bounded(monkeypatch):
 
 
 def test_catalog_checks_status_before_json(monkeypatch):
-    monkeypatch.setattr(Funds.requests, "post", lambda url, **k: response(status=405, text="", url=url))
+    patch_request(monkeypatch, "post", lambda url, **k: response(status=405, text="", url=url))
     with pytest.raises(requests.HTTPError):
         Funds.get_all_funds()
 
@@ -168,7 +173,7 @@ def test_public_provider_schema_error_has_fund_and_website(monkeypatch):
     monkeypatch.setattr(Funds, "get_all_funds", lambda **k: pd.DataFrame([
         {"FundName": "Fund A", "WebsiteAddress": "servatfund.ir", "FundTypeName": "Equity"}]))
     monkeypatch.setattr(Funds, "_detect_website_developer", lambda **k: "پیکاد")
-    monkeypatch.setattr(Funds.requests.Session, "post", lambda self, url, **k: response({"Result": [{"unexpected": 1}]}, url=url))
+    patch_request(monkeypatch, "post", lambda url, **k: response({"Result": [{"unexpected": 1}]}, url=url))
     with pytest.raises(ValueError, match="Fund A.*servatfund.ir"):
         Funds.get_daily_navs("Fund A")
 
@@ -176,14 +181,14 @@ def test_public_provider_schema_error_has_fund_and_website(monkeypatch):
 @pytest.mark.parametrize("text", ["", "<html>error</html>"])
 def test_known_provider_rejects_invalid_json_with_source(monkeypatch, text):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "servatfund.ir")
-    monkeypatch.setattr(Funds.requests, "post", lambda url, **k: response(text=text, url=url))
+    patch_request(monkeypatch, "post", lambda url, **k: response(text=text, url=url))
     with pytest.raises(ValueError, match="exphoenixfund"):
         Funds._get_daily_navs_pikad("Fund A")
 
 
 def test_provider_checks_http_status_before_parsing(monkeypatch):
     monkeypatch.setattr(Funds, "_get_fund_website_address", lambda _: "servatfund.ir")
-    monkeypatch.setattr(Funds.requests, "post", lambda *a, **k: response(status=405, text=""))
+    patch_request(monkeypatch, "post", lambda *a, **k: response(status=405, text=""))
     with pytest.raises(requests.HTTPError) as exc:
         Funds._get_daily_navs_pikad("Fund A")
     assert exc.value.response.status_code == 405
@@ -192,7 +197,7 @@ def test_provider_checks_http_status_before_parsing(monkeypatch):
 def test_detection_does_not_call_timeout_an_unknown_provider(monkeypatch):
     def get(*args, **kwargs):
         raise requests.Timeout("unreachable")
-    monkeypatch.setattr(Funds.requests, "get", get)
+    patch_request(monkeypatch, "get", get)
     with pytest.raises(requests.Timeout):
         Funds._detect_website_developer("fund.example")
 
@@ -201,8 +206,8 @@ def test_nika_does_not_cache_failed_discovery(monkeypatch):
     text = '{"apiPath":"api.example","hivePath":"vhive","basketId":"8","fundId":"8"}'
     replies = iter([None, None, text])
     monkeypatch.setattr(Funds, "_safe_get_text", lambda _: next(replies))
-    assert Funds._get_nika_config_by_host("retry-config.example") is None
-    assert Funds._get_nika_config_by_host("retry-config.example")["fundId"] == "8"
+    assert Funds._get_nika_config_by_host("www.retry-config.example") is None
+    assert Funds._get_nika_config_by_host("www.retry-config.example")["fundId"] == "8"
 
 
 def test_funds_reload_does_not_request_or_change_warning_filters():
@@ -216,8 +221,7 @@ import fima.Funds as Funds
 def unexpected(*args, **kwargs):
     raise AssertionError("HTTP during import")
 
-Funds.requests.get = unexpected
-Funds.requests.post = unexpected
+Funds.requests.Session.request = unexpected
 with warnings.catch_warnings():
     warnings.resetwarnings()
     before = warnings.filters[:]
