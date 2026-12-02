@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Include every tracked public Markdown guide in clean source distributions.
+  Validate source/documentation bytes, offline file links, artifact exclusions
+  and standalone sdist wheel builds in PR CI and before trusted publishing.
+  Runtime wheels retain only the package and required metadata.
 - Allow keyword-only `all_ime_export_trades` reuse in
   `get_all_export_producer_products()` without HTTP or input mutation. Catalogs
   describe only supplied observations; the no-argument history download remains.

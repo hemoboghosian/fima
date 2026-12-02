@@ -1,22 +1,7 @@
 include README.md
 include CHANGELOG.md
 include LICENSE
-include docs/security.md
-include docs/tgju.md
-include docs/cbi.md
-include docs/data-migration.md
-include docs/options.md
-include docs/ifb.md
-include docs/ifb-audit.md
-include docs/ime.md
-include docs/ime-audit.md
-include docs/kilid.md
-include docs/codal.md
-include docs/imf.md
-include docs/damodaran.md
-include docs/world-bank.md
-include docs/oecd.md
-include docs/crypto.md
+recursive-include docs *.md
 
 prune unreleased
 prune test

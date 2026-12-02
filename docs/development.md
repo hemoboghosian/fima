@@ -29,3 +29,47 @@ python -m pytest
 python -m pip install --upgrade fima
 python -c "from importlib.metadata import version; print(version('fima'))"
 ```
+
+## Clean distribution validation
+
+The source distribution (sdist) ships every tracked public `docs/**/*.md`
+guide, plus `README.md`, `CHANGELOG.md`, `LICENSE` and the package build inputs.
+The `docs/` tree is reserved for public Markdown guides; keep private notes,
+unreleased material and local files elsewhere. The runtime wheel contains only
+the `fima` package and required distribution metadata, without the docs tree.
+
+After extracting an sdist, open `docs/api.md` to navigate the public guides.
+Relative links between shipped files work offline. README links to hosted
+GitHub documentation and external provider/website links still require Internet
+access; they are not part of the offline guarantee. The validator checks local
+file destinations, not renderer-specific heading fragments.
+
+From a Git checkout, install the build tools and validate into an empty output
+directory (choose a new path if `dist/` already contains artifacts):
+
+```shell
+python -m pip install build twine
+python tools/check_package.py --output-dir dist
+python -m twine check --strict dist/*
+```
+
+The command copies tracked repository files into a temporary source snapshot,
+without cached egg-info or previous build outputs, then uses isolated builds.
+It compares every required guide, public package source and root input byte for
+byte, checks relative Markdown file links in the extracted sdist, and rejects
+unexpected archive members. It also builds and inspects a wheel from that
+standalone extracted sdist. Tests, private `Codal.py`, `unreleased/`, caches,
+build outputs and local verification tools are excluded from published archives.
+The tracked-input snapshot also keeps ignored/untracked local Markdown out.
+
+PR CI and the release build use this same command. Existing tag/version,
+ancestry, Twine, private-module and fresh-wheel gates still apply. The command
+can run without publication. For offline validation with build requirements
+already installed, add `--no-isolation`; this does not change archive checks.
+
+Cached `fima.egg-info/SOURCES.txt` is generated metadata, not the public inventory
+contract: setuptools can retain old entries when building an ordinary working
+tree. Successful builds alone therefore do not prove completeness. The expected
+inventory comes from tracked public paths, independently of generated metadata.
+This verifies reproducible declared inventory and source contents, not identical
+compressed archive bytes across build environments or timestamps.
