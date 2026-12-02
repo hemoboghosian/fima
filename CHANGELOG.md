@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Preserve discovery rows in `get_tickers(details=True)` when a ticker matches
+  multiple instrument codes across the selected TSE and IFB constituents. Skip
+  the publisher lookup, report the ticker and candidate codes, and leave the
+  supplementary fields missing. Validate each publisher response before
+  assigning any fields, including its display ticker when supplied.
 - Resolve exact TSETMC index names to one valid instrument code for history and
   constituent requests. Verify every daily and intraday observation's
   instrument code before returning levels. Missing, invalid or contradictory

@@ -1101,6 +1101,70 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     return _public_frame(index_companies), _public_frame(index_companies_past_30_days)
 
 
+_PUBLISHER_FIELDS = {
+    'FiscalYear': 'financialYear', 'Auditor': 'auditorName', 'Website': 'website',
+    'Capital': 'listedCapital', 'ActivitySubject': 'activitySubject',
+}
+
+
+def _publisher_ticker_key(ticker):
+    return convert_ar_characters(ticker).strip() if isinstance(ticker, str) else ''
+
+
+def _add_ticker_publisher_details(tickers):
+    keys = tickers['Ticker'].map(_publisher_ticker_key)
+    rows = [(None,) * len(_PUBLISHER_FIELDS)] * len(tickers)
+    for key, positions in keys.groupby(keys, sort=False).indices.items():
+        codes = tickers['InstrumentCode'].iloc[positions].unique()
+        if len(codes) > 1:
+            candidates = ', '.join(sorted(map(str, codes)))
+            print(f'Ambiguous TSETMC ticker {key!r}. Candidate instrument codes: {candidates}. '
+                  'Codal publisher metadata was skipped.')
+            continue
+        if not key or pd.isna(codes[0]):
+            print(f'There is no info related to {key}. A ticker and instrument code are required.')
+            continue
+
+        # Keep the provider's letter forms in the lookup URL. Unlike displaySymbol,
+        # the Codal symbol can differ from the constituent ticker.
+        ticker = tickers['Ticker'].iloc[positions[0]].strip()
+        try:
+            url = f'https://cdn.tsetmc.com/api/Codal/GetCodalPublisherBySymbol/{ticker}'
+            response = requests.get(url, timeout=15)
+            response.raise_for_status()
+            publisher = response.json()['codalPublisher']
+            display_symbol = publisher.get('displaySymbol') if isinstance(publisher, dict) else None
+            if display_symbol is not None and _publisher_ticker_key(display_symbol) != key:
+                print(f'There is no info related to {ticker}. Publisher displaySymbol {display_symbol!r} '
+                      f'contradicts the ticker for instrument {codes[0]}.')
+                continue
+
+            fiscal_year, auditor, website, capital, activity = (publisher[field] for field in _PUBLISHER_FIELDS.values())
+            if any(value is not None and not isinstance(value, str) for value in (fiscal_year, auditor, website, activity)):
+                raise ValueError('Invalid publisher text field')
+            if isinstance(capital, bool) or (capital is not None and not isinstance(capital, (str, int, float))):
+                raise ValueError('Invalid publisher listedCapital')
+            capital = number_series(pd.Series([capital], dtype=object)).iat[0]
+            if np.isinf(capital):
+                raise ValueError('Nonfinite publisher listedCapital')
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            print(f'There is no info related to {ticker}.')
+            continue
+
+        for position in positions:
+            rows[position] = (fiscal_year, auditor, website, capital, activity)
+
+    metadata = pd.DataFrame(rows, columns=list(_PUBLISHER_FIELDS), dtype=object)
+    capital = pd.to_numeric(metadata['Capital'])
+    # Keep the usual numeric dtype unless float promotion would round an integer.
+    if all(int(raw) == converted for raw, converted in zip(metadata['Capital'], capital.tolist())
+           if isinstance(raw, (int, np.integer))):
+        metadata['Capital'] = capital
+    for column in metadata:
+        tickers[column] = metadata[column].to_numpy()
+    return tickers.set_index('Ticker')
+
+
 def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd.DataFrame:
     """Discover TSE/IFB tickers from the selected index-constituent sources.
 
@@ -1111,10 +1175,16 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
         Use ifb=False for TSE only or tse=False for IFB only. Both False
         prints a diagnostic and returns an empty DataFrame without HTTP.
     details : bool, default False
-        Request Codal metadata separately for every ticker, which can be
-        significantly more expensive. True moves Ticker into the index and
-        adds FiscalYear, Auditor, Website, Capital and
-        ActivitySubject; failed detail requests print and leave missing fields.
+        Request supplementary Codal publisher metadata once per eligible ticker.
+        True moves Ticker into the index and adds FiscalYear, Auditor, Website,
+        Capital (the source listed capital) and ActivitySubject. Tickers that
+        match multiple instrument codes after letter and whitespace normalization
+        within the selected markets are skipped with a diagnostic listing the
+        candidate codes. Failed, malformed or contradictory responses also print
+        a diagnostic. In all these cases discovery rows are kept with missing
+        supplementary fields. Explicit source nulls remain missing individually.
+        Publisher lookup uses the ticker, so a single candidate in the selected
+        constituents does not independently establish issuer identity.
 
     Returns
     -------
@@ -1150,18 +1220,5 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
         ifb_tickers['Market'] = 'IFB'
         tickers = pd.concat([tickers, ifb_tickers], axis=0)
 
-    if details:
-        tickers.set_index('Ticker', inplace=True)
-        tickers.loc[:, ['FiscalYear', 'Auditor', 'Website', 'Capital', 'ActivitySubject']] = None
-        for ticker in tickers.index:
-            try:
-                ticker_info = requests.get(f"https://cdn.tsetmc.com/api/Codal/GetCodalPublisherBySymbol/{ticker}", timeout=15).json()['codalPublisher']
-                tickers.loc[ticker, 'FiscalYear'] = ticker_info['financialYear']
-                tickers.loc[ticker, 'Auditor'] = ticker_info['auditorName']
-                tickers.loc[ticker, 'Website'] = ticker_info['website']
-                tickers.loc[ticker, 'Capital'] = ticker_info['listedCapital']
-                tickers.loc[ticker, 'ActivitySubject'] = ticker_info['activitySubject']
-            except:
-                print(f'There is no info related to {ticker}.')
-                continue
-    return _public_frame(tickers)
+    tickers = _public_frame(tickers)
+    return _add_ticker_publisher_details(tickers) if details else tickers

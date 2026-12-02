@@ -28,6 +28,13 @@ def response(payload):
     return Mock(json=Mock(return_value=deepcopy(payload)))
 
 
+def catalogue(rows):
+    return response({'indexCompany': [
+        {'insCode': code, 'instrument': {'lVal18AFC': ticker, 'lVal30': name}}
+        for code, ticker, name, _ in rows
+    ]})
+
+
 @pytest.fixture
 def discovery_provider(monkeypatch):
     def get(url, timeout):
@@ -49,10 +56,10 @@ def discovery_provider(monkeypatch):
     return get_mock
 
 
-def expected_frame(urls):
+def expected_frame(urls, catalogues=ROWS):
     # Each source starts at index zero; concatenation deliberately retains it.
-    rows = [row for url in urls for row in ROWS[url]]
-    indexes = [i for url in urls for i in range(len(ROWS[url]))]
+    rows = [row for url in urls for row in catalogues[url]]
+    indexes = [i for url in urls for i in range(len(catalogues[url]))]
     # The existing empty-frame concatenation retains object columns even with
     # pandas 3 string inference; assert that schema explicitly across versions.
     result = pd.DataFrame(rows, columns=['InstrumentCode', 'Ticker', 'InstrumentName', 'Market'],
@@ -113,7 +120,7 @@ def test_details_preserve_metadata_schema_index_and_per_ticker_requests(discover
     ]
 
 
-@pytest.mark.parametrize('failure', ['request', 'json', 'schema'])
+@pytest.mark.parametrize('failure', ['request', 'http', 'json', 'schema'])
 def test_missing_details_keep_row_and_continue(discovery_provider, capsys, failure):
     original = discovery_provider.side_effect
 
@@ -121,6 +128,10 @@ def test_missing_details_keep_row_and_continue(discovery_provider, capsys, failu
         if url == CODAL_URL + ROWS[TSE_URL][0][1]:
             if failure == 'request':
                 raise requests.Timeout('metadata unavailable')
+            if failure == 'http':
+                rejected = response({'codalPublisher': DETAILS})
+                rejected.raise_for_status.side_effect = requests.HTTPError('publisher unavailable')
+                return rejected
             if failure == 'json':
                 return Mock(json=Mock(side_effect=ValueError('bad metadata JSON')))
             return response({})
@@ -137,6 +148,125 @@ def test_missing_details_keep_row_and_continue(discovery_provider, capsys, failu
     assert discovery_provider.call_args_list == [
         call(url, timeout=15) for url in [TSE_URL, IFB_URL, *[CODAL_URL + t for t in result.index]]
     ]
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_original_audit_wrong_issuer_capital(discovery_provider, capsys, reverse):
+    # The sole publisher response belongs to Issuer One. Issuer Two has a
+    # distinct capital (3,400) that the symbol-only lookup cannot retrieve.
+    issuers = [('111', 'SAME', 'Issuer One'), ('222', 'SAME', 'Issuer Two')]
+    if reverse:
+        issuers.reverse()
+    rows = {TSE_URL: [(*issuers[0], 'TSE')], IFB_URL: [(*issuers[1], 'IFB')]}
+
+    def get(url, timeout):
+        if url in rows:
+            return catalogue(rows[url])
+        assert url == CODAL_URL + 'SAME'
+        return response({'codalPublisher': dict(DETAILS, listedCapital='1200')})
+
+    discovery_provider.side_effect = get
+    result = fima.get_tickers(tse=True, ifb=True, details=True)
+    pd.testing.assert_frame_equal(result.drop(columns=DETAIL_COLUMNS),
+                                  expected_frame([TSE_URL, IFB_URL], rows).set_index('Ticker'))
+    assert result[DETAIL_COLUMNS].isna().all().all(), result[['InstrumentCode', 'Capital']]
+    assert discovery_provider.call_args_list == [call(TSE_URL, timeout=15), call(IFB_URL, timeout=15)]
+    diagnostic, = capsys.readouterr().out.splitlines()
+    assert 'Ambiguous TSETMC ticker' in diagnostic
+    assert all(value in diagnostic for value in ('SAME', '111', '222'))
+
+
+@pytest.mark.parametrize('market,source', [('TSE', TSE_URL), ('IFB', IFB_URL)])
+@pytest.mark.parametrize('labels', [('SAME', 'SAME'), ('پيك', '  پیک ')])
+def test_within_market_collision_preserves_ordinary_enrichment(
+        discovery_provider, capsys, market, source, labels):
+    codes = ('000123', '98765432101234567')
+    rows = {source: [(codes[0], labels[0], 'Issuer One', market),
+                     ('000456', 'OTHER', 'Ordinary issuer', market),
+                     (codes[1], labels[1], 'Issuer Two', market)]}
+    capital = 9007199254740993
+
+    def get(url, timeout):
+        if url == source:
+            return catalogue(rows[source])
+        assert url == CODAL_URL + 'OTHER'
+        return response({'codalPublisher': dict(DETAILS, displaySymbol='OTHER', listedCapital=str(capital))})
+
+    discovery_provider.side_effect = get
+    result = fima.get_tickers(market == 'TSE', market == 'IFB', True)
+    pd.testing.assert_frame_equal(result.drop(columns=DETAIL_COLUMNS),
+                                  expected_frame([source], rows).set_index('Ticker'))
+    assert result.iloc[[0, 2]][DETAIL_COLUMNS].isna().all().all()
+    assert result.iloc[1][DETAIL_COLUMNS].tolist() == [
+        '12/29', 'Auditor', 'https://company.example', capital, 'Manufacturing'
+    ]
+    # Check via a Python scalar so a rounded float cannot pass NumPy's comparison.
+    assert int(result['Capital'].iloc[1]) == capital
+    assert discovery_provider.call_args_list == [call(source, timeout=15), call(CODAL_URL + 'OTHER', timeout=15)]
+    diagnostic, = capsys.readouterr().out.splitlines()
+    assert 'Ambiguous TSETMC ticker' in diagnostic
+    assert all(code in diagnostic for code in codes)
+    assert ('SAME' if labels[0] == 'SAME' else 'پیک') in diagnostic
+
+
+def test_repeated_instrument_reuses_one_valid_publisher_response(discovery_provider, capsys):
+    rows = {TSE_URL: [('000123', '  پيك ', 'Issuer One', 'TSE'),
+                      ('000123', '  پيك ', 'Issuer One', 'TSE')],
+            IFB_URL: [('000123', 'پیک', 'Issuer One', 'IFB')]}
+
+    def get(url, timeout):
+        if url in rows:
+            return catalogue(rows[url])
+        assert url == CODAL_URL + 'پيك'
+        # Official responses can have a Codal symbol different from displaySymbol.
+        return response({'codalPublisher': dict(DETAILS, symbol='CODAL-ALIAS', displaySymbol='پیک', listedCapital=0)})
+
+    discovery_provider.side_effect = get
+    result = fima.get_tickers(details=True)
+    expected = expected_frame([TSE_URL, IFB_URL], rows).set_index('Ticker')
+    pd.testing.assert_frame_equal(result.drop(columns=DETAIL_COLUMNS), expected)
+    assert result[DETAIL_COLUMNS].values.tolist() == [
+        ['12/29', 'Auditor', 'https://company.example', 0, 'Manufacturing']
+    ] * 3
+    assert discovery_provider.call_args_list == [
+        call(url, timeout=15) for url in (TSE_URL, IFB_URL, CODAL_URL + 'پيك')
+    ]
+    assert capsys.readouterr().out == ''
+
+
+@pytest.mark.parametrize('malformed', [
+    None, [], {}, dict(DETAILS, listedCapital='invalid'), dict(DETAILS, listedCapital=True),
+    dict(DETAILS, listedCapital='inf'), dict(DETAILS, website={'url': 'https://company.example'}),
+    {key: value for key, value in DETAILS.items() if key != 'activitySubject'},
+    dict(DETAILS, displaySymbol='UNRELATED'),
+], ids=['null', 'list', 'empty', 'bad-capital', 'boolean-capital', 'infinite-capital',
+        'bad-website', 'incomplete', 'contradictory-display-symbol'])
+def test_invalid_publisher_is_discarded_atomically(discovery_provider, capsys, malformed):
+    original = discovery_provider.side_effect
+    rejected_url = CODAL_URL + ROWS[TSE_URL][0][1]
+
+    def get(url, timeout):
+        if url == rejected_url:
+            return response({'codalPublisher': malformed})
+        if url == CODAL_URL + 'TSE2':
+            return response({'codalPublisher': dict(DETAILS, listedCapital=None, website=None)})
+        return original(url, timeout)
+
+    discovery_provider.side_effect = get
+    result = fima.get_tickers(details=True)
+    pd.testing.assert_frame_equal(result.drop(columns=DETAIL_COLUMNS),
+                                  expected_frame([TSE_URL, IFB_URL]).set_index('Ticker'))
+    assert result.iloc[0][DETAIL_COLUMNS].isna().all()
+    assert pd.isna(result.iloc[1]['Capital']) and pd.isna(result.iloc[1]['Website'])
+    assert result.iloc[1]['ActivitySubject'] == 'Manufacturing'
+    assert result.iloc[2]['Capital'] == 1200
+    assert discovery_provider.call_args_list == [
+        call(url, timeout=15) for url in [TSE_URL, IFB_URL, *[CODAL_URL + t for t in result.index]]
+    ]
+    diagnostic, = capsys.readouterr().out.splitlines()
+    assert ROWS[TSE_URL][0][1] in diagnostic
+    if isinstance(malformed, dict) and 'displaySymbol' in malformed:
+        assert 'UNRELATED' in diagnostic and '000123' in diagnostic
 
 
 @pytest.mark.parametrize('failed_url', [TSE_URL, IFB_URL])
