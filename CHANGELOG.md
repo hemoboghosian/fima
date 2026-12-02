@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reject legacy IME gold/silver certificate observations with a missing or
+  contradictory contract code, missing or inconsistent trading dates, or a
+  trading date outside the inclusive request bounds. Reject repeated
+  observations within and across pages while preserving valid empty results
+  and source financial values.
 - Validate each IME physical trade's source trading date against the inclusive
   window requested. Invalid responses enter bounded rescue. Unresolved windows
   raise in strict mode or produce the existing partial-history warning when

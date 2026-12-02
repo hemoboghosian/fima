@@ -151,7 +151,7 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | `get_all_export_producer_products(*, all_ime_export_trades=None)` | Group export goods by exact producer into `ProducerName`/`Products`; reuse supplied observations without HTTP, or download default history. |
 | `get_producer_export_trades(producer, start_date=None, end_date=None)` | Return export trades matching an exact producer name. |
 | `get_all_ime_salaf_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily standard parallel salaf statistics for inclusive Jalali dates. |
-| `get_gold_and_silver_cd_trades(contract_type, start_date=None, end_date=None, _timeout=(10, 45))` | Request legacy gold/silver CDC history using existing configured filters. |
+| `get_gold_and_silver_cd_trades(contract_type, start_date=None, end_date=None, _timeout=(10, 45))` | Request [legacy gold/silver CDC history](ime.md#legacy-gold-and-silver-cdc). Validate the returned contract code, trading dates and duplicates across the complete response. |
 
 ## `fima.TGJU`
 

@@ -867,6 +867,40 @@ def get_all_ime_salaf_trades(start_date: str | None = None, end_date: str | None
 _IME_CDC_MAX_PAGES = 10000
 
 
+def _validate_ime_cdc_observation(row, contract_code, from_day, to_day):
+    if row.get('ContractCode') != contract_code:
+        raise ValueError(f'ContractCode must match the requested code {contract_code}')
+
+    persian_date = row.get('PersianDate')
+    if not isinstance(persian_date, str) or not _fullmatch(r'\d{4}([/-])\d{2}\1\d{1,2}', persian_date):
+        raise ValueError('missing or invalid PersianDate')
+    jalali_day = _parse_ime_jdate(persian_date)
+    if jalali_day is None:
+        raise ValueError('invalid PersianDate')
+    try:
+        day_from_jalali = jalali_day.togregorian()
+    except ValueError as exc:
+        raise ValueError('invalid PersianDate') from exc
+
+    dt = row.get('DT')
+    if not isinstance(dt, str) or not _fullmatch(
+        r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ][0-9]{2}:[0-9]{2}'
+        r'(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-5][0-9])?)?', dt
+    ):
+        raise ValueError('missing or invalid DT')
+    try:
+        # Use the source calendar day even if a timestamp includes an offset.
+        gregorian_day = pd.Timestamp(dt).date()
+    except (ValueError, NotImplementedError) as exc:
+        raise ValueError('invalid DT') from exc
+
+    if day_from_jalali != gregorian_day:
+        raise ValueError('PersianDate and DT disagree on the trading day')
+    if not from_day <= gregorian_day <= to_day:
+        raise ValueError('trading date is outside the requested interval')
+    return row | {'PersianDate': jalali_day, 'DT': gregorian_day}
+
+
 def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_bar_cd", "silver_bar_cd"], start_date: str | None = None, end_date: str | None = None,
                                   _timeout=(10, 45)) -> pd.DataFrame | None:
 
@@ -886,10 +920,10 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
     Returns
     -------
     pandas.DataFrame or None
-        Source contract/activity/price fields and Gregorian/Jalali trading and
-        delivery dates when supplied. A successful empty response returns a
-        smaller typed date/volume/value schema, not proof of an empty market.
-        No contract-size conversion or independently verified current coverage.
+        Source contract, activity and price fields with Gregorian/Jalali
+        trading and delivery dates. A successful empty response returns a
+        smaller typed date/volume/value schema. Current market coverage
+        remains unverified. Financial values retain their source units.
 
     Raises
     ------
@@ -897,7 +931,10 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
         Unknown contract_type.
     RuntimeError
         A request fails or the provider reports failure, malformed data,
-        inconsistent totals, repeated observations or incomplete pagination.
+        inconsistent totals, or incomplete pagination. A returned
+        ContractCode must match the configured filter, PersianDate and DT
+        must agree within the inclusive trading interval, and observations
+        must be distinct within and across pages regardless of ROW.
 
     See docs/ime.md#legacy-gold-and-silver-cdc before relying on this source.
     """
@@ -917,8 +954,8 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
                       }
     contract_code = contract_codes[contract_type]
 
-    from_date = str(jd.date.togregorian(jd.date(int(start_date[:4]), int(start_date[5:7]), int(start_date[8:]))))
-    to_date = str(jd.date.togregorian(jd.date(int(end_date[:4]), int(end_date[5:7]), int(end_date[8:]))))
+    from_day = jd.date(int(start_date[:4]), int(start_date[5:7]), int(start_date[8:])).togregorian()
+    to_day = jd.date(int(end_date[:4]), int(end_date[5:7]), int(end_date[8:])).togregorian()
 
     if 'gold' in contract_type:
         url = "https://dataapi.ime.co.ir/api/CDC/CDCTrades"
@@ -935,9 +972,9 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
     seen = set()
     expected_total = None
     for page in range(1, _IME_CDC_MAX_PAGES + 1):
-        payload = {"fromDate": from_date, "toDate": to_date, "pageNumber": page, "pageSize": page_size,
-                   "marketId": market_id, "customFilter": contract_code}
-        context = f'IME CDC history {start_date} to {end_date}, page {page}'
+        payload = {"fromDate": from_day.isoformat(), "toDate": to_day.isoformat(), "pageNumber": page,
+                   "pageSize": page_size, "marketId": market_id, "customFilter": contract_code}
+        context = f'IME CDC history for {contract_type}, {start_date} to {end_date}, page {page}'
 
         try:
             response = requests.post(url, json=payload, headers=headers, timeout=_timeout)
@@ -958,7 +995,7 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
             if type(has_next) is not bool:
                 raise ValueError('missing or invalid HasNextPage flag')
             if not isinstance(rows, list) or any(
-                not isinstance(row, dict) or not {'ROW', 'PersianDate', 'DT', 'DeliveryDate'} <= row.keys()
+                not isinstance(row, dict) or not {'ROW', 'DeliveryDate'} <= row.keys()
                 for row in rows
             ):
                 raise ValueError('missing or invalid Data records')
@@ -976,16 +1013,19 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
             if has_next and not rows:
                 raise ValueError('pagination made no progress')
 
-            # Compare observations without the source row numbering.
+            validated_rows = [_validate_ime_cdc_observation(row, contract_code, from_day, to_day) for row in rows]
+            # Compare the source observations without the source row numbering.
             page_records = {json.dumps({k: v for k, v in row.items() if k != 'ROW'}, sort_keys=True)
                             for row in rows}
+            if len(page_records) != len(rows):
+                raise ValueError('repeated observations within page')
             if seen & page_records:
                 raise ValueError('repeated observations across pages')
             seen.update(page_records)
         except (requests.RequestException, ValueError) as exc:
             raise RuntimeError(f'{context}: {type(exc).__name__}: {exc}') from exc
 
-        all_data.extend(rows)
+        all_data.extend(validated_rows)
         if not has_next:
             break
         time.sleep(0.3)
@@ -997,10 +1037,7 @@ def get_gold_and_silver_cd_trades(contract_type: _Literal["gold_coin_cd", "gold_
                                                     'DeliveryGregorianDate', 'DeliveryJalaliDate']))
     all_data = pd.DataFrame(all_data)
 
-    all_data['PersianDate'] = all_data['PersianDate'].apply(
-        lambda j_date_str: jd.date(year=int(j_date_str[:4]), month=int(j_date_str[5:7]), day=int(j_date_str[8:])))
     all_data.sort_values('PersianDate', inplace=True, ascending=False, ignore_index=True)
-    all_data['DT'] = pd.to_datetime(all_data['DT']).dt.date
     all_data['DeliveryDate'] = pd.to_datetime(all_data['DeliveryDate']).dt.date
     all_data.drop('ROW', inplace=True, axis=1)
     all_data.rename({'ChangeOpenInterest': 'OpenInterestChange', 'C_Buy': 'CBuy', 'C_Sell': 'CSell',
