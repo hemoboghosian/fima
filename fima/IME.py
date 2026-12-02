@@ -742,20 +742,46 @@ def get_all_ime_cd_trades(start_date: str | None = None, end_date: str | None = 
                                   _timeout, ticker, instrument_code)
 
 
-def get_all_export_producer_products() -> pd.DataFrame:
-    """Group export goods by producer after downloading default export history.
+def get_all_export_producer_products(*, all_ime_export_trades: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Group export goods by their exact published producer names.
 
-    No arguments. Returns ProducerName and Products (sorted distinct goods-name
-    lists). The underlying get_all_ime_export_trades() starts at its legacy
-    1387-12-01 floor and ends today, so this is not a cheap static catalog call.
-    For bounded discovery, inspect ProducerName/GoodsName in an already downloaded
-    short export interval. No history completeness beyond provider totals is
-    claimed. Download errors propagate; a columnless empty report can raise
-    KeyError. See docs/ime.md#physical-trades-and-producers.
+    Parameters
+    ----------
+    all_ime_export_trades : pandas.DataFrame or None, default None
+        Keyword-only existing ProducerName/GoodsName rows. Uses only supplied
+        observations without HTTP or mutation, not all historical producers.
+        None downloads the broad default history from 1387-12-01 to today.
+
+    Returns
+    -------
+    pandas.DataFrame
+        ProducerName and Products (sorted distinct goods-name lists), ordered
+        by producer. Null producers are omitted. Supplied null goods are omitted
+        (all-null goods yield []); a valid empty frame retains these columns.
+
+    Raises
+    ------
+    TypeError
+        Supplied input is not a DataFrame, or goods cannot be sorted/hashed.
+    ValueError
+        Supplied frame lacks ProducerName or GoodsName columns.
+    Download errors and legacy no-argument aggregation failures propagate,
+    including KeyError for a columnless empty download. No additional history
+    completeness is claimed. See docs/ime.md#physical-trades-and-producers.
     """
-    all_ime_export_trades = get_all_ime_export_trades()
+    supplied = all_ime_export_trades is not None
+    if not supplied:
+        all_ime_export_trades = get_all_ime_export_trades()
+    else:
+        if not isinstance(all_ime_export_trades, pd.DataFrame):
+            raise TypeError('all_ime_export_trades must be a pandas.DataFrame or None')
+        missing = [name for name in ('ProducerName', 'GoodsName') if name not in all_ime_export_trades]
+        if missing:
+            raise ValueError(f'all_ime_export_trades missing required columns: {", ".join(missing)}')
+        if all_ime_export_trades.empty:
+            return _public_frame(pd.DataFrame(columns=['ProducerName', 'Products']))
     producer_products = (all_ime_export_trades.groupby('ProducerName')
-                         ['GoodsName'].agg(lambda x: list(sorted(set(x)))).reset_index()
+                         ['GoodsName'].agg(lambda x: list(sorted(set(x.dropna() if supplied else x)))).reset_index()
                          .rename(columns={'GoodsName': 'Products', 'ProducerName': 'Producer'}))
     return _public_frame(producer_products)
 

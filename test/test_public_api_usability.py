@@ -313,6 +313,19 @@ def test_ime_discovery_and_physical_reuse_examples(monkeypatch):
     assert result['selected'].ProducerName.tolist() == ['Synthetic producer']
 
 
+def test_ime_export_reuse_example(monkeypatch):
+    trades = pd.DataFrame({'ProducerName': ['Synthetic exporter'], 'GoodsName': ['Synthetic export']})
+    calls = substitute(monkeypatch, 'get_all_ime_export_trades', trades)
+    # The guide downloads once; the actual aggregation must never download again.
+    import fima.IME as ime
+    monkeypatch.setattr(ime, 'get_all_ime_export_trades',
+                        lambda *a, **k: pytest.fail('Unexpected catalog download'))
+    result = run_example('docs/ime.md', 'export_catalog =')
+    assert calls == [((), {'start_date': '1405-08-16', 'end_date': '1405-08-17'})]
+    assert result['export_catalog'].to_dict('records') == [
+        {'ProducerName': 'Synthetic exporter', 'Products': ['Synthetic export']}]
+
+
 def test_ifb_ytm_catalog_history_example(ifb_ytm_provider):
     ifb_ytm_provider.responses.appendleft(ifb_ytm_response(ifb_ytm_page()))
     result = run_example('docs/ifb.md', 'matches = instruments.loc')

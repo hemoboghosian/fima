@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Allow keyword-only `all_ime_export_trades` reuse in
+  `get_all_export_producer_products()` without HTTP or input mutation. Catalogs
+  describe only supplied observations; the no-argument history download remains.
+  Valid empty supplied frames retain `ProducerName`/`Products`; null goods are
+  omitted and missing required columns raise an error.
 - Require certificate-verified HTTPS for Funds catalog, discovery and history
   requests. Keep the existing HTTPS hostname alternatives and reject redirects
   to HTTP before sending them. Catalog website hosts retain their existing format.

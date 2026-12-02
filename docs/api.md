@@ -128,7 +128,7 @@
 | `get_producer_physical_trades(producer, start_date=None, end_date=None, all_ime_physical_trades=None)` | Select physical trades for an exact producer and optional Jalali bounds. |
 | `get_all_ime_export_trades(start_date=None, end_date=None, _chunk_size=100, _offset=40, _timeout=(10, 45))` | Return complete official export reports, preserving source Currency/Unit. |
 | `get_all_ime_cd_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily certificate statistics for inclusive Jalali dates. |
-| `get_all_export_producer_products()` | Group export goods by producer after downloading default export history. |
+| `get_all_export_producer_products(*, all_ime_export_trades=None)` | Group export goods by exact producer into `ProducerName`/`Products`; reuse supplied observations without HTTP, or download default history. |
 | `get_producer_export_trades(producer, start_date=None, end_date=None)` | Return export trades matching an exact producer name. |
 | `get_all_ime_salaf_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily standard parallel salaf statistics for inclusive Jalali dates. |
 | `get_gold_and_silver_cd_trades(contract_type, start_date=None, end_date=None, _timeout=(10, 45))` | Request legacy gold/silver CDC history using existing configured filters. |
