@@ -97,7 +97,48 @@ if not indexes.empty:
     print(levels.sort_index().tail())
 ```
 
-نام دقیق شاخص از نمایه می‌آید، نه ستون `InstrumentCode`. تاریخچه فقط `IndexValue` و نمایهٔ شمسی دارد؛ معنی شاخص قیمت/کل تابع انتخاب شماست. `get_index_last_intraday_data(index)` آخرین روز موجود را با تاریخ و ساعت می‌دهد، بدون انتخاب روز تاریخی. `get_index_companies` همیشه دو جدول می‌دهد؛ با پیش‌فرض `thirty_days_history=False` جدول دوم خالی است. این داده عضویت تاریخی شاخص را بازسازی نمی‌کند.
+نام دقیق شاخص را از نمایهٔ `get_indexes_status()` بگیرید. فهرست شامل شاخص‌های منتخب بورس و فرابورس است. نام ناشناخته با `KeyError` رد می‌شود. نام تکراری تنها وقتی پذیرفته می‌شود که همهٔ ردیف‌های آن یک کد معتبر و یکسان داشته باشند. نام مبهم یا کد نامعتبر با `ValueError` رد می‌شود.
+
+هر دو تابع تاریخچه به‌طور پیش‌فرض کد ابزار همهٔ مشاهدات را با کد شاخص انتخاب‌شده تطبیق می‌دهند. کد متناقض، ناموجود یا تأییدناپذیر باعث رد کل پاسخ با `ValueError` می‌شود. پاسخ تاریخچه با فهرست خالی همچنان `KeyError` می‌دهد.
+
+تاریخچهٔ روزانه ستون `IndexValue` و نمایهٔ شمسی دارد. سطوح به ترتیب منبع و با معنای شاخص انتخاب‌شده (قیمت یا بازده کل) بازمی‌گردند. `get_index_last_intraday_data(index)` آخرین روز موجود را، به ترتیب منبع، با `JalaliDate`، `Time`، `IndexValue`، `LowIndexValue`، `HighIndexValue` و `PercentageChange` (واحد درصد) می‌دهد. تاریخچه‌ها انتخاب‌گر تاریخ ندارند و پوشش پیوستهٔ جلسات تضمین نمی‌شود.
+
+`get_index_companies` از همان قاعدهٔ انتخاب نام استفاده می‌کند و دو جدول می‌دهد. با پیش‌فرض `thirty_days_history=False` جدول دوم خالی است. کدهای جدول اجزا شناسهٔ اوراق عضو شاخص هستند. این داده عضویت تاریخی شاخص را بازسازی نمی‌کند.
+
+### Intraday index identity
+
+Existing intraday calls may now raise `ValueError` when TSETMC omits
+observation identity. The strict call requires an exact matching code on
+every row.
+
+```python
+from fima import get_index_last_intraday_data
+
+observations = get_index_last_intraday_data("شاخص کل")
+```
+
+Callers who accept the uncertainty can opt in explicitly. The exception
+applies only to a valid nonempty intraday response for a single source-reported
+session with explicit JSON nulls in both `insCode` and `lVal30` on every row.
+Contradictory codes or names, malformed or missing identity keys, and mixed
+identities raise in both modes.
+
+```python
+from fima import get_index_last_intraday_data
+
+observations = get_index_last_intraday_data("شاخص کل", allow_unverified_identity=True)
+retrieval = observations.attrs.get("Retrieval")
+if retrieval is not None:
+    print(retrieval["IdentityStatus"], retrieval["SourceReportedTradingDate"])
+```
+
+Each successful all-null retrieval emits one `RuntimeWarning`. The
+`Retrieval` attrs contain `RequestedIndex`, `RequestedInstrumentCode`,
+`SourceURL`, `SourceReportedTradingDate` (Gregorian `YYYY-MM-DD`), and
+`IdentityStatus` set to `"Unverified"`. The URL records request provenance.
+The date comes from the source response and lacks independent verification.
+Matching-code results have their usual columns and metadata. pandas
+transformations and serialization may discard attrs.
 
 ## سایر خروجی‌ها و خطاهای قدیمی
 

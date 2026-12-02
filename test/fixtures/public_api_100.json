@@ -111,7 +111,7 @@
     "fima.TSETMC.adjust_historical_prices": {"defined_in": "fima.TSETMC", "root": true, "parameters": [["data", "POSITIONAL_OR_KEYWORD"]], "annotations": {"data": "pandas.DataFrame", "return": "pandas.DataFrame"}},
     "fima.TSETMC.get_index_companies": {"defined_in": "fima.TSETMC", "root": true, "parameters": [["index", "POSITIONAL_OR_KEYWORD"], ["thirty_days_history", "POSITIONAL_OR_KEYWORD", "False"]], "annotations": {"index": "str", "return": "tuple[pandas.DataFrame, pandas.DataFrame]", "thirty_days_history": "bool"}},
     "fima.TSETMC.get_index_historical_data": {"defined_in": "fima.TSETMC", "root": true, "parameters": [["index", "POSITIONAL_OR_KEYWORD"]], "annotations": {"index": "str", "return": "pandas.DataFrame"}},
-    "fima.TSETMC.get_index_last_intraday_data": {"defined_in": "fima.TSETMC", "root": true, "parameters": [["index", "POSITIONAL_OR_KEYWORD"]], "annotations": {"index": "str", "return": "pandas.DataFrame"}},
+    "fima.TSETMC.get_index_last_intraday_data": {"defined_in": "fima.TSETMC", "root": true, "parameters": [["index", "POSITIONAL_OR_KEYWORD"], ["allow_unverified_identity", "KEYWORD_ONLY", "False"]], "annotations": {"index": "str", "allow_unverified_identity": "bool", "return": "pandas.DataFrame"}},
     "fima.TSETMC.get_indexes_status": {"defined_in": "fima.TSETMC", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
     "fima.TSETMC.get_price_adjustments": {"defined_in": "fima.TSETMC", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
     "fima.TSETMC.get_share_changes": {"defined_in": "fima.TSETMC", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},

@@ -1,5 +1,16 @@
 # Public-data migration
 
+## Unreleased TSETMC intraday identity
+
+Existing `get_index_last_intraday_data(index)` calls now raise `ValueError`
+when TSETMC omits observation identity. By default, every observation must
+carry the requested instrument code. Applications that explicitly accept
+the provider's all-null identity response can pass the additive keyword-only
+argument `allow_unverified_identity=True`. Read the `RuntimeWarning` and
+preserve the `Retrieval` attrs separately if your pandas workflow or storage
+format drops them. The trading date is source-reported and the result is
+unverified. See the [TSETMC examples](tsetmc.md#intraday-index-identity).
+
 ## fima 0.14.0 IFB additions
 
 Seven IFB APIs add market-value snapshots/history, selected bond YTM history,

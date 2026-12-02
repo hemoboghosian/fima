@@ -45,18 +45,18 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | امضای تابع | کاربرد |
 | --- | --- |
 | `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
-| `get_index_companies(index, thirty_days_history=False)` | Return index-constituent quotes and optional recent closing history. |
+| `get_index_companies(index, thirty_days_history=False)` | Return constituent quotes and optional recent closes for an exact catalog name that identifies one valid index code. |
 | `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_ticker_historical_market_caps(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Calculate daily official closing price times historical shares by exact ticker or instrument code. |
 | `get_tickers(tse=True, ifb=True, details=False)` | Discover selected index constituents from both exchanges by default; `ifb=False` selects TSE only, `tse=False` selects IFB only. `details=True` adds per-ticker Codal requests and can be significantly more expensive. This is not an exhaustive instrument master. |
 | `get_ticker_historical_data(ticker=None, ticker_instrument_code=None, *, adjust_prices=False)` | Download official TSETMC daily history with a Jalali date index. |
-| `get_index_historical_data(index)` | Return daily levels for an index selected by its exact published name. |
+| `get_index_historical_data(index)` | Return daily levels by exact catalog name. Reject observations without a verifiable matching instrument code. |
 | `get_indexes_status()` | Discover selected TSE/IFB index names and latest published levels. |
 | `get_supervision_lists()` | Return reasons from TSETMC's selected supervision lists. |
 | `get_ticker_intraday_trades(ticker=None, *, ticker_instrument_code=None)` | Return last-session individual trades by exact ticker or instrument code. |
 | `get_share_changes()` | Return recent TSE/IFB share-count changes published by TSETMC. |
 | `get_price_adjustments()` | Return TSETMC's published TSE/IFB price-adjustment event records. |
-| `get_index_last_intraday_data(index)` | Return the last available day's intraday observations for an index. |
+| `get_index_last_intraday_data(index, *, allow_unverified_identity=False)` | Return the last available session by exact catalog name. The default requires matching row codes. Explicit opt-in can return an all-null identity response with a warning and unverified provenance. |
 | `adjust_historical_prices(data)` | Return a copy with TSETMC reference-price-based backward-adjusted prices. |
 
 ## `fima.TSEInstitutions`

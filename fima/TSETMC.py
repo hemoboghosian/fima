@@ -806,33 +806,95 @@ def _get_instrument_codes_tree_map() -> pd.DataFrame:
     return instrument_codes
 
 
+def _index_code(value):
+    code = str(value)
+    if code.isascii() and code.isdecimal() and code.strip('0'):
+        return code
+    return None
+
+
+def _index_name(value):
+    return convert_ar_characters(value).replace('شاخص قیمت(وزنی-ارزشی)', 'شاخص قیمت (وزنی-ارزشی)')
+
+
+def _get_index_records(url, member, source):
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise requests.HTTPError(f'TSETMC {source} returned HTTP {response.status_code}.', response=response)
+    payload = response.json()
+    records = payload.get(member) if isinstance(payload, dict) else None
+    if not isinstance(records, list) or not all(isinstance(row, dict) for row in records):
+        raise ValueError(f'TSETMC {source} must contain a {member} list of records.')
+    return records
+
+
 def get_indexes_status() -> pd.DataFrame:
     """Discover selected TSE/IFB index names and latest published levels.
 
     No arguments. Returns a DataFrame indexed by Index; pass an exact index label
     to get_index_historical_data, get_index_last_intraday_data or
-    get_index_companies. InstrumentCode is a string, IndexValue/LowIndexValue/
+    get_index_companies. InstrumentCode is a string when the catalog supplies
+    a valid code and missing otherwise. IndexValue/LowIndexValue/
     HighIndexValue are levels, PercentageChange is percentage points, and Time
     is HH:MM:SS. Source observation dates are not returned. This is a selected
     index list, without a freshness guarantee. Request/JSON/schema errors
     propagate. See docs/tsetmc.md.
     """
     tse_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1"
-    tse_idnexes_status = requests.get(tse_url, timeout=15).json()['indexB1']
+    tse_indexes_status = _get_index_records(tse_url, 'indexB1', 'SelectedIndexes/1')
 
     ifb_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/2"
-    ifb_indexes_status = requests.get(ifb_url, timeout=15).json()['indexB1']
+    ifb_indexes_status = _get_index_records(ifb_url, 'indexB1', 'SelectedIndexes/2')
 
-    indexes_status = tse_idnexes_status + ifb_indexes_status
-    indexes_status = pd.DataFrame(indexes_status)
+    # Convert raw codes before pandas can coerce nullable integers to floats.
+    indexes_status = pd.DataFrame(
+        [dict(row, insCode=_index_code(row.get('insCode'))) for row in tse_indexes_status + ifb_indexes_status]
+    )
     indexes_status.rename(columns={'insCode': 'InstrumentCode', 'hEven': 'Time', 'xDrNivJIdx004': 'IndexValue',
                                  'xPhNivJIdx004': 'HighIndexValue', 'xPbNivJIdx004': 'LowIndexValue', 'xVarIdxJRfV': 'PercentageChange',
                                  'indexChange': 'Change', 'lVal30': 'Index'}, inplace=True)
     indexes_status.drop(['dEven', 'c1', 'c2', 'c3', 'c4', 'last'], inplace=True, axis=1)
-    indexes_status['Index'] = indexes_status['Index'].apply(lambda index: convert_ar_characters(index))
-    indexes_status['Index'] = indexes_status['Index'].str.replace('شاخص قیمت(وزنی-ارزشی)', 'شاخص قیمت (وزنی-ارزشی)')
+    indexes_status['Index'] = indexes_status['Index'].apply(_index_name)
     indexes_status.set_index('Index', inplace=True, drop=True)
     return _public_frame(indexes_status)
+
+
+def _resolve_index_code(index):
+    selected = get_indexes_status().loc[index, 'InstrumentCode']
+    candidates = selected if isinstance(selected, pd.Series) else (selected,)
+    codes = {_index_code(candidate) for candidate in candidates}
+    if None in codes:
+        raise ValueError(f'TSETMC catalog for index {index!r} contains a missing or invalid InstrumentCode.')
+    if len(codes) != 1:
+        raise ValueError(f'Ambiguous TSETMC index {index!r}. Candidate instrument codes: {", ".join(sorted(codes))}.')
+    return codes.pop()
+
+
+def _check_index_history_code(row, code, source):
+    if 'insCode' not in row:
+        raise ValueError(f'TSETMC {source} contains a missing insCode.')
+    if _index_code(row['insCode']) is None:
+        raise ValueError(f'TSETMC {source} contains an unverifiable insCode {row["insCode"]!r}.')
+    _check_instrument_identity(row, 'insCode', code, source)
+
+
+def _require_index_fields(row, required_fields, source):
+    missing = required_fields.difference(row)
+    if missing:
+        raise ValueError(f'TSETMC {source} is missing {", ".join(sorted(missing))}.')
+
+
+def _get_index_history(index, endpoint, member, required_fields):
+    code = _resolve_index_code(index)
+    source = f'{endpoint} for index {index!r} (code {code!r})'
+    url = f'https://cdn.tsetmc.com/api/Index/{endpoint}/{code}'
+    records = _get_index_records(url, member, source)
+    for position, row in enumerate(records, start=1):
+        row_source = f'{source} row {position}'
+        _check_index_history_code(row, code, row_source)
+        _require_index_fields(row, required_fields, row_source)
+    return pd.DataFrame(records)
 
 
 def get_index_historical_data(index: str) -> pd.DataFrame:
@@ -841,26 +903,29 @@ def get_index_historical_data(index: str) -> pd.DataFrame:
     Parameters
     ----------
     index : str
-        Required label from get_indexes_status().index, not InstrumentCode.
+        Exact label from get_indexes_status().index identifying one valid code.
 
     Returns
     -------
     pandas.DataFrame
         IndexValue indexed by string JalaliDate (YYYY-MM-DD), in provider order.
         No date filter or guaranteed continuous session coverage is supplied.
-        Price/total-return meaning follows the chosen index, not a conversion.
+        Source levels retain the chosen price- or total-return index meaning.
 
     Raises
     ------
     KeyError
-        If index is absent from the current selected index catalog.
+        If the index is absent from the selected catalog or history has no rows.
+    ValueError
+        If the name has ambiguous or invalid catalog codes, any row lacks a
+        verifiable matching insCode, or the response schema is malformed.
 
     Request/JSON/schema errors also propagate. See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
-    url = f"https://cdn.tsetmc.com/api/Index/GetIndexB2History/{index_instrument_code}"
-    index_historical_data = pd.DataFrame(requests.get(url, timeout=15).json()['indexB2'])
+    index_historical_data = _get_index_history(
+        index, 'GetIndexB2History', 'indexB2',
+        {'dEven', 'xNivInuClMresIbs', 'xNivInuPbMresIbs', 'xNivInuPhMresIbs'},
+    )
     index_historical_data.rename(columns={'insCode': 'InstrumentCode', 'dEven': 'GregorianDate', 'xNivInuClMresIbs': 'IndexValue', 'xNivInuPbMresIbs': 'LowIndexValue',
                                           'xNivInuPhMresIbs': 'HighIndexValue'}, inplace=True)
     index_historical_data['GregorianDate'] = pd.to_datetime(index_historical_data['GregorianDate'], format='%Y%m%d').dt.date
@@ -871,13 +936,18 @@ def get_index_historical_data(index: str) -> pd.DataFrame:
     return _public_frame(index_historical_data)
 
 
-def get_index_last_intraday_data(index: str) -> pd.DataFrame:
+def get_index_last_intraday_data(index: str, *, allow_unverified_identity: bool = False) -> pd.DataFrame:
     """Return the last available day's intraday observations for an index.
 
     Parameters
     ----------
     index : str
-        Required exact label from get_indexes_status().index, not an ID.
+        Exact label from get_indexes_status().index identifying one valid code.
+    allow_unverified_identity : bool, default False
+        Existing calls raise if TSETMC omits observation identity. Set True to
+        allow a single source-reported session with explicit JSON null insCode
+        and lVal30 on every row. Contradictory, malformed or mixed identities
+        always raise.
 
     Returns
     -------
@@ -885,21 +955,93 @@ def get_index_last_intraday_data(index: str) -> pd.DataFrame:
         JalaliDate strings, Time (HH:MM:SS), IndexValue, LowIndexValue,
         HighIndexValue and PercentageChange (percentage points), in provider
         order. Last available day need not be today; no historical date selector
-        exists. Missing catalog names raise KeyError; request/JSON/schema errors
-        propagate. See docs/tsetmc.md.
+        exists. A successful unverified retrieval emits one RuntimeWarning and
+        records RequestedIndex, RequestedInstrumentCode, SourceURL,
+        SourceReportedTradingDate (Gregorian YYYY-MM-DD) and
+        IdentityStatus="Unverified" in attrs["Retrieval"]. The URL records
+        request provenance. Neither identity nor the session date has been
+        independently verified. pandas operations may discard these attrs.
+        Matching-code results retain their existing metadata behavior.
+
+    Raises
+    ------
+    KeyError
+        If the index is absent from the selected catalog or history has no rows.
+    ValueError
+        If the name has ambiguous or invalid catalog codes, identities violate
+        the selected policy, or observation data is malformed.
+    TypeError
+        If allow_unverified_identity is not a bool.
+
+    Request/JSON/schema errors also propagate. See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
-    url = f"https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/{index_instrument_code}"
-    index_intradyay_data = pd.DataFrame(requests.get(url, timeout=15).json()['indexB1'])
-    index_intradyay_data.rename(columns={'insCode': 'InstrumentCode', 'dEven': 'GregorianDate', 'xDrNivJIdx004': 'IndexValue', 'xPhNivJIdx004': 'HighIndexValue',
-                                          'xPbNivJIdx004': 'LowIndexValue', 'hEven': 'Time', 'xVarIdxJRfV': 'PercentageChange'}, inplace=True)
-    index_intradyay_data['GregorianDate'] = pd.to_datetime(index_intradyay_data['GregorianDate'], format='%Y%m%d').dt.date
-    index_intradyay_data['JalaliDate'] = index_intradyay_data['GregorianDate'].apply(lambda g_date: jd.date.fromgregorian(year=g_date.year, month=g_date.month, day=g_date.day))
-    index_intradyay_data['Time'] = pd.to_datetime(index_intradyay_data['Time'], format='%H%M%S').dt.time
-    index_intradyay_data.drop(['InstrumentCode', 'GregorianDate', 'last', 'indexChange', 'lVal30', 'c1', 'c2', 'c3', 'c4'], inplace=True, axis=1)
-    index_intradyay_data = index_intradyay_data[['JalaliDate', 'Time', 'IndexValue', 'LowIndexValue', 'HighIndexValue', 'PercentageChange']]
-    return _public_frame(index_intradyay_data)
+    if not isinstance(allow_unverified_identity, bool):
+        raise TypeError('allow_unverified_identity must be a bool.')
+
+    code = _resolve_index_code(index)
+    source = f'GetIndexB1LastDay for index {index!r} (code {code!r})'
+    url = f'https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/{code}'
+    records = _get_index_records(url, 'indexB1', source)
+    unverified = allow_unverified_identity and bool(records) and all(
+        'insCode' in row and row['insCode'] is None for row in records
+    )
+    financial_columns = {
+        'xDrNivJIdx004': 'IndexValue', 'xPbNivJIdx004': 'LowIndexValue',
+        'xPhNivJIdx004': 'HighIndexValue', 'xVarIdxJRfV': 'PercentageChange',
+    }
+    required_fields = {'lVal30', 'dEven', 'hEven', *financial_columns}
+    for position, row in enumerate(records, start=1):
+        row_source = f'{source} row {position}'
+        if not unverified:
+            _check_index_history_code(row, code, row_source)
+        _require_index_fields(row, required_fields, row_source)
+        name = row['lVal30']
+        if name is not None and (unverified or not isinstance(name, str) or _index_name(name) != index):
+            raise ValueError(f'TSETMC {row_source} contains an unexpected lVal30 {name!r}.')
+
+    frame = pd.DataFrame(records).rename(columns={
+        'dEven': 'GregorianDate', 'hEven': 'Time', **financial_columns,
+    })
+    dates = frame['GregorianDate'].astype(str)
+    if not dates.str.fullmatch('[0-9]{8}').all():
+        raise ValueError(f'TSETMC {source} contains an invalid trading date.')
+    dates = pd.to_datetime(dates, format='%Y%m%d', errors='coerce').dt.date
+    if dates.isna().any():
+        raise ValueError(f'TSETMC {source} contains an invalid trading date.')
+    if unverified and dates.nunique() != 1:
+        raise ValueError(f'TSETMC {source} must contain a single trading session for unverified retrieval.')
+    frame['JalaliDate'] = dates.map(lambda date: jd.date.fromgregorian(date=date))
+
+    times = frame['Time'].astype(str)
+    if not times.str.fullmatch('[0-9]{1,6}').all():
+        raise ValueError(f'TSETMC {source} contains an invalid intraday time.')
+    frame['Time'] = pd.to_datetime(times.str.zfill(6), format='%H%M%S', errors='coerce').dt.time
+    if frame['Time'].isna().any():
+        raise ValueError(f'TSETMC {source} contains an invalid intraday time.')
+
+    result = frame[['JalaliDate', 'Time', *financial_columns.values()]].copy()
+    try:
+        result = _public_frame(result)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f'TSETMC {source} contains invalid financial values.') from exc
+    if not np.isfinite(result[list(financial_columns.values())].to_numpy(dtype=float)).all():
+        raise ValueError(f'TSETMC {source} contains non-finite financial values.')
+
+    if unverified:
+        result.attrs['Retrieval'] = {
+            'RequestedIndex': index,
+            'RequestedInstrumentCode': code,
+            'SourceURL': url,
+            'SourceReportedTradingDate': dates.iloc[0].isoformat(),
+            'IdentityStatus': 'Unverified',
+        }
+        warnings.warn(
+            f'TSETMC {source} omitted observation-level identity. Identity could not be independently '
+            'verified. The caller opted in to this unverified response.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return result
 
 
 def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd.DataFrame, pd.DataFrame]:
@@ -908,7 +1050,7 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     Parameters
     ----------
     index : str
-        Required exact label from get_indexes_status().index.
+        Exact label from get_indexes_status().index identifying one valid code.
     thirty_days_history : bool, default False
         Include the source's related-company thirty-day history when True;
         this does not construct historical constituent membership.
@@ -921,11 +1063,11 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
         and TradeValue. History has Ticker, JalaliDate strings and ClosingPrice;
         it is an empty frame when thirty_days_history=False. Provider order and
         selected coverage are retained. A constituent snapshot is not a complete
-        instrument master. Unknown index raises KeyError; request/schema errors
-        propagate. See docs/tsetmc.md.
+        instrument master. Unknown index raises KeyError. Ambiguous names or
+        invalid catalog codes raise ValueError. Request/schema errors propagate.
+        See docs/tsetmc.md.
     """
-    indexes_status = get_indexes_status()
-    index_instrument_code = indexes_status.loc[index, 'InstrumentCode']
+    index_instrument_code = _resolve_index_code(index)
     url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetIndexCompany/{index_instrument_code}"
     index_companies_data = requests.get(url, timeout=15).json()
     index_companies = pd.DataFrame(index_companies_data['indexCompany'])
