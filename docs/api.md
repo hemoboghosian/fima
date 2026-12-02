@@ -56,7 +56,7 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | `get_ticker_intraday_trades(ticker=None, *, ticker_instrument_code=None)` | Return last-session individual trades by exact ticker or instrument code. |
 | `get_share_changes()` | Return recent TSE/IFB share-count changes published by TSETMC. |
 | `get_price_adjustments()` | Return TSETMC's published TSE/IFB price-adjustment event records. |
-| `get_index_last_intraday_data(index)` | Return the last available day's observations by exact catalog name. Missing, invalid or contradictory observation codes reject the response. |
+| `get_index_last_intraday_data(index, *, allow_unverified_identity=False)` | Return the last available session by exact catalog name. The default requires matching row codes. Explicit opt-in can return an all-null identity response with a warning and unverified provenance. |
 | `adjust_historical_prices(data)` | Return a copy with TSETMC reference-price-based backward-adjusted prices. |
 
 ## `fima.TSEInstitutions`

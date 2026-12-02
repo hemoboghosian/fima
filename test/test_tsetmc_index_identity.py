@@ -1,4 +1,5 @@
 import json
+import warnings
 
 import pandas as pd
 import pytest
@@ -136,14 +137,113 @@ def test_missing_identity_in_later_row(monkeypatch, reader, endpoint, member, ro
         reader(NAME)
 
 
-def test_unverifiable_official_intraday_shape(monkeypatch):
+@pytest.mark.parametrize('opt_in', [False, True])
+def test_unverifiable_official_intraday_shape(monkeypatch, opt_in):
     url = INDEX_URL + 'GetIndexB1LastDay/' + LARGE_CODE
-    rows = [dict(intraday_row(None, day=20261202, level=9172458.83), hEven=83000,
-                 xPhNivJIdx004=0.0, xPbNivJIdx004=0.0, xVarIdxJRfV=0.0)]
-    serve(monkeypatch, [LARGE_CODE], url, {'indexB1': rows})
+    rows = [
+        dict(intraday_row(None, day=20261202, level=9390582.26), hEven=170000,
+             xPhNivJIdx004=9390582.31, xPbNivJIdx004=9310176.77, xVarIdxJRfV=2.378),
+        dict(intraday_row(None, day=20261202, level=9172458.83), hEven=83000,
+             xPhNivJIdx004=0.0, xPbNivJIdx004=0.0, xVarIdxJRfV=0.0),
+    ]
+    calls = serve(monkeypatch, [LARGE_CODE], url, {'indexB1': rows})
 
-    with pytest.raises(ValueError, match=r'GetIndexB1LastDay.*unverifiable insCode None'):
-        TSETMC.get_index_last_intraday_data(NAME)
+    if not opt_in:
+        with pytest.raises(ValueError, match=r'GetIndexB1LastDay.*unverifiable insCode None'):
+            TSETMC.get_index_last_intraday_data(NAME)
+        return
+
+    with pytest.warns(RuntimeWarning, match=rf'{NAME}.*{LARGE_CODE}.*omitted.*independently verified.*opted in') as caught:
+        result = TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
+    assert len(caught) == 1
+    assert caught[0].filename == __file__
+    assert result.to_dict('records') == [
+        dict(JalaliDate='1405-09-11', Time='17:00:00', IndexValue=9390582.26,
+             LowIndexValue=9310176.77, HighIndexValue=9390582.31, PercentageChange=2.378),
+        dict(JalaliDate='1405-09-11', Time='08:30:00', IndexValue=9172458.83,
+             LowIndexValue=0.0, HighIndexValue=0.0, PercentageChange=0.0),
+    ]
+    assert result.index.equals(pd.RangeIndex(2))
+    assert result.attrs['Retrieval'] == dict(
+        RequestedIndex=NAME, RequestedInstrumentCode=LARGE_CODE, SourceURL=url,
+        SourceReportedTradingDate='2026-12-02', IdentityStatus='Unverified',
+    )
+    assert calls == [CATALOG_URL + '1', CATALOG_URL + '2', url]
+
+
+@pytest.mark.parametrize('opt_in', [False, True])
+def test_intraday_matching_code_returns_without_unverified_metadata(monkeypatch, opt_in):
+    rows = [dict(intraday_row(111), lVal30=NAME), intraday_row()]
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': rows})
+    with warnings.catch_warnings(record=True) as caught:
+        result = TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=opt_in)
+    assert not caught
+    assert 'Retrieval' not in result.attrs
+    assert result.IndexValue.tolist() == [103.125, 103.125]
+
+
+def test_original_intraday_wrong_index_with_opt_in(monkeypatch):
+    wrong_index = dict(intraday_row('222', level=999), lVal30='Other index')
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': [wrong_index]})
+    with pytest.raises(ValueError, match=r'GetIndexB1LastDay.*111.*mismatched insCode.*222'):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
+
+
+@pytest.mark.parametrize('opt_in', [False, True])
+@pytest.mark.parametrize('code', [None, '111'])
+def test_contradictory_intraday_name_is_rejected(monkeypatch, opt_in, code):
+    row = dict(intraday_row(code), lVal30='Other index')
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': [row]})
+    with pytest.raises(ValueError, match=r'GetIndexB1LastDay.*(lVal30|unverifiable insCode)'):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=opt_in)
+
+
+@pytest.mark.parametrize('field', ['insCode', 'lVal30', 'xPbNivJIdx004'])
+def test_intraday_opt_in_requires_input_fields(monkeypatch, field):
+    row = intraday_row(None)
+    del row[field]
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': [row]})
+    with pytest.raises(ValueError, match=field):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
+
+
+@pytest.mark.parametrize('change,match', [
+    ({'insCode': ''}, 'insCode'), ({'insCode': 'null'}, 'insCode'),
+    ({'insCode': 111}, 'insCode'), ({'insCode': '222'}, 'insCode'),
+    ({'lVal30': 'Chosen index'}, 'lVal30'), ({'lVal30': []}, 'lVal30'),
+    ({'dEven': None}, 'date'), ({'dEven': 20260230}, 'date'),
+    ({'dEven': 20261018}, 'session'),
+    ({'hEven': None}, 'time'), ({'hEven': 236000}, 'time'),
+    ({'xDrNivJIdx004': None}, 'financial'), ({'xVarIdxJRfV': 'inf'}, 'financial'),
+    ({'xPbNivJIdx004': []}, 'financial'),
+])
+def test_intraday_opt_in_rejects_unexpected_or_invalid_rows(monkeypatch, change, match):
+    first = intraday_row(None)
+    last = first | change
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', {'indexB1': [first, last]})
+    with warnings.catch_warnings(record=True) as caught, pytest.raises(ValueError, match=match):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
+    assert not caught
+
+
+@pytest.mark.parametrize('value', [1, 'true', [], None])
+def test_intraday_opt_in_requires_boolean(monkeypatch, value):
+    calls = serve(monkeypatch, ['111'], None, None)
+    with pytest.raises(TypeError, match='allow_unverified_identity.*bool'):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=value)
+    assert not calls
+
+
+@pytest.mark.parametrize('status,payload,error', [
+    (503, {'indexB1': [intraday_row(None)]}, requests.HTTPError),
+    (200, {'indexB1': intraday_row(None)}, ValueError),
+    (200, {'indexB1': []}, KeyError),
+])
+def test_intraday_opt_in_preserves_response_failures(monkeypatch, status, payload, error):
+    serve(monkeypatch, ['111'], INDEX_URL + 'GetIndexB1LastDay/111', payload, status)
+    with warnings.catch_warnings(record=True) as caught, pytest.raises(error):
+        TSETMC.get_index_last_intraday_data(NAME, allow_unverified_identity=True)
+    assert not caught
 
 
 @history_cases

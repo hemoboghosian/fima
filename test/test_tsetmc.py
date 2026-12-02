@@ -1,4 +1,8 @@
+from datetime import datetime
+
+import jdatetime
 import pytest
+import requests
 from fima.TSETMC import (get_share_changes, get_price_adjustments, get_supervision_lists, get_ticker_historical_shareholders,
                          get_ticker_historical_trades_client_type, get_ticker_historical_market_caps, get_ticker_historical_data,
                          get_ticker_intraday_trades, get_indexes_status, get_index_historical_data, get_index_last_intraday_data,
@@ -112,12 +116,52 @@ def test_get_index_historical_data(index):
 
 
 @pytest.mark.parametrize("index", ['شاخص کل', 'شاخص کل فرابورس'])
-def test_get_index_last_intraday_data(index):
-    index_last_intraday_data = get_index_last_intraday_data(index=index)
-    assert index_last_intraday_data is not None
-    assert not index_last_intraday_data.empty
-    for column in ['JalaliDate', 'Time', 'IndexValue', 'LowIndexValue', 'HighIndexValue', 'PercentageChange']:
-        assert column in index_last_intraday_data.columns
+def test_get_index_last_intraday_data(index, monkeypatch):
+    # Compare both modes against the same live snapshot, even during a session.
+    get = requests.get
+    responses = {}
+
+    def get_snapshot(url, timeout):
+        if url not in responses:
+            responses[url] = get(url, timeout=timeout)
+        return responses[url]
+
+    monkeypatch.setattr(requests, 'get', get_snapshot)
+    code = get_indexes_status().loc[index, 'InstrumentCode']
+    url = f'https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/{code}'
+    response = get_snapshot(url, timeout=15)
+    response.raise_for_status()
+    rows = response.json()['indexB1']
+    assert rows
+
+    if all(row['insCode'] is None and row['lVal30'] is None for row in rows):
+        with pytest.raises(ValueError, match='unverifiable insCode None'):
+            get_index_last_intraday_data(index)
+        with pytest.warns(RuntimeWarning, match='could not be independently verified') as caught:
+            result = get_index_last_intraday_data(index, allow_unverified_identity=True)
+        assert len(caught) == 1
+        gregorian = datetime.strptime(str(rows[0]['dEven']), '%Y%m%d').date()
+        assert result.attrs['Retrieval'] == {
+            'RequestedIndex': index, 'RequestedInstrumentCode': code, 'SourceURL': url,
+            'SourceReportedTradingDate': gregorian.isoformat(), 'IdentityStatus': 'Unverified',
+        }
+    else:
+        assert all(str(row['insCode']) == code for row in rows)
+        result = get_index_last_intraday_data(index)
+        assert result.equals(get_index_last_intraday_data(index, allow_unverified_identity=True))
+
+    assert len(result) == len(rows)
+    assert result.columns.tolist() == [
+        'JalaliDate', 'Time', 'IndexValue', 'LowIndexValue', 'HighIndexValue', 'PercentageChange',
+    ]
+    for pos in (0, len(rows) // 2, len(rows) - 1):
+        row = rows[pos]
+        date = datetime.strptime(str(row['dEven']), '%Y%m%d').date()
+        assert result.iloc[pos].tolist() == [
+            jdatetime.date.fromgregorian(date=date).isoformat(),
+            datetime.strptime(str(row['hEven']).zfill(6), '%H%M%S').strftime('%H:%M:%S'),
+            row['xDrNivJIdx004'], row['xPbNivJIdx004'], row['xPhNivJIdx004'], row['xVarIdxJRfV'],
+        ]
 
 
 @pytest.mark.parametrize(["index", "thirty_days_history"],

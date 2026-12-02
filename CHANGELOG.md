@@ -5,7 +5,11 @@
 - Resolve exact TSETMC index names to one valid instrument code for history and
   constituent requests. Verify every daily and intraday observation's
   instrument code before returning levels. Missing, invalid or contradictory
-  codes reject the whole response, including intraday histories with null codes.
+  codes reject the whole response by default. The new keyword-only
+  `allow_unverified_identity=True` permits the observed all-null intraday
+  identity shape for one source-reported session with a `RuntimeWarning` and
+  `Retrieval` provenance. Existing intraday calls may now raise when TSETMC
+  omits identity.
 - Reject legacy IME gold/silver certificate observations with a missing or
   contradictory contract code, missing or inconsistent trading dates, or a
   trading date outside the inclusive request bounds. Reject repeated
