@@ -310,10 +310,33 @@ inclusive local date bounds to supplied data. Unknown producers print/return emp
 
 For exports, discover exact `ProducerName` from a short `get_all_ime_export_trades`
 result and pass it to `get_producer_export_trades(producer, start_date, end_date)`.
-`get_all_export_producer_products()` has no bounds/reuse parameter and downloads
-default export history from 1387-12-01 to today before grouping; it is expensive
-catalog discovery. Columnless empty/reversed export results can cause legacy
-producer wrappers to raise KeyError/TypeError. Download failures propagate.
+Reuse a bounded export report to discover its producer/product combinations:
+
+```python
+from fima import get_all_ime_export_trades, get_all_export_producer_products
+
+export_trades = get_all_ime_export_trades(start_date="1405-08-16", end_date="1405-08-17")
+export_catalog = get_all_export_producer_products(all_ime_export_trades=export_trades)
+print(export_catalog[["ProducerName", "Products"]])
+```
+
+The keyword-only `all_ime_export_trades` parameter uses only those observations,
+without downloading again or mutating the frame. This catalog describes only
+the supplied interval/filter, not all historical producers or products. Exact
+producer names are preserved and sorted; `Products` contains sorted distinct
+goods names per producer. Null producers are omitted. For supplied frames,
+null goods are omitted and a producer with only null goods has `Products=[]`;
+empty strings remain literal names. A typed empty frame with `ProducerName`
+and `GoodsName` returns empty `ProducerName`/`Products` columns. Missing required
+columns raise `ValueError`, even for empty frames; non-DataFrame input raises
+`TypeError`. Goods must be sortable/hashable as in the legacy aggregation.
+
+The existing no-argument `get_all_export_producer_products()` still downloads
+default export history from 1387-12-01 to today before grouping. It remains an
+expensive catalog call. Download failures and legacy aggregation errors
+propagate, including errors from mixed null/text goods and columnless empty
+reports. Columnless empty/reversed export results can cause legacy producer
+wrappers to raise KeyError/TypeError.
 
 ## Legacy gold and silver CDC
 
