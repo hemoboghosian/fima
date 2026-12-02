@@ -53,6 +53,117 @@ def physical_post(monkeypatch):
     return post
 
 
+def physical_credit_record():
+    # Public fields of IME offer 1374235, report row 694908. The official offer
+    # notice gives 1405/10/10 as the payment due date for this exact offer.
+    return dict(GoodsName="سیم و مفتول مسی", Symbol="ZNKM-CR018OO-00",
+                ProducerName="ژرف نگار کاوش مهر", ContractType="نسیه",
+                MinPrice=32634019.0, Price=32634019.0, MaxPrice=32634019.0,
+                arze=50.0, ArzeBasePrice=32634019.0, arzeMinPrice=0,
+                taghaza=10.0, taghazaMaxPrice=32634019.0,
+                Quantity=10.0, TotalPrice=326340190.0,
+                date="1405/09/10", DeliveryDate="1405/09/15", SettlementDate="2026/12/31",
+                Warehouse="انبار کارخانه", ArzehKonandeh="ژرف نگار کاوش مهر",
+                cBrokerSpcName="فارابی", ModeDescription="عمده", MethodDescription="عادی",
+                Currency="ریال", Unit="تن", Talar="تالار صنعتی و معدنی",
+                PacketName="سایر", Tasvieh="نقدی / اعتباری")
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_physical_settlement_exact_capture_preserves_rows_and_producers(physical_post, strict):
+    row = physical_credit_record()
+    matching = row | {"ContractType": "نسیه (مچینگ)", "arze": 0.0, "taghaza": 40.0,
+                      "Quantity": 40.0, "TotalPrice": 1305360760.0}
+    ordinary = physical_record() | {"date": row["date"], "SettlementDate": "1405/10/09"}
+    missing = row | {"SettlementDate": None}
+    physical_post.return_value = ime_response({"d": json.dumps([row, matching, row, ordinary, missing])})
+
+    frame = ime.get_all_ime_physical_trades("1405-09-10", "1405-09-10", _strict=strict)
+
+    assert physical_post.call_count == 1
+    assert frame.index.tolist() == [0, 1, 2, 3, 4]
+    assert frame["JalaliDate"].tolist() == ["1405-09-10"] * 5
+    assert frame["DeliveryJalaliDate"].tolist() == ["1405-09-15"] * 3 + ["1405-07-22", "1405-09-15"]
+    assert frame["SettlementJalaliDate"].iloc[:4].tolist() == ["1405-10-10"] * 3 + ["1405-10-09"]
+    assert pd.isna(frame["SettlementJalaliDate"].iloc[4])
+    comparison = {"ProducerName": "ProducerName", "GoodsName": "GoodsName", "Currency": "Currency",
+                  "Unit": "Unit", "TradeVolume": "Quantity", "TradeValue": "TotalPrice",
+                  "ClosingPrice": "Price", "HighPrice": "MaxPrice"}
+    for column, source in comparison.items():
+        assert frame[column].tolist() == [record[source] for record in [row, matching, row, ordinary, missing]]
+    assert frame["LowPrice"].tolist() == [32634019, 32634019, 32634019, 1000, 32634019]
+
+    producers = ime.get_all_physical_producer_products(all_ime_physical_trades=frame)
+    assert producers.set_index("ProducerName").loc[row["ProducerName"], "Products"] == [row["GoodsName"]]
+    history = ime.get_producer_physical_trades(row["ProducerName"], "1405-09-10", "1405-09-10",
+                                              all_ime_physical_trades=frame)
+    pd.testing.assert_frame_equal(history, frame.iloc[[0, 1, 2, 4]].reset_index(drop=True))
+
+
+@pytest.mark.parametrize(("trade_date", "settlement", "expected"), [
+    ("1405-09-10", "2026/12/30", "1405-10-09"),  # This is also a valid Jalali date in a different era.
+    ("1402-12-01", "2024/02/29", "1402-12-10"),
+    ("1403-12-01", "2025/03/20", "1403-12-30"),
+    ("1403-12-01", "2025/03/21", "1404-01-01"),
+])
+def test_physical_settlement_credit_calendar_boundaries(physical_post, trade_date, settlement, expected):
+    row = physical_credit_record() | {"date": trade_date, "SettlementDate": settlement}
+    physical_post.return_value = ime_response({"d": [row]})
+
+    frame = ime.get_all_ime_physical_trades(trade_date, trade_date)
+
+    assert frame["SettlementJalaliDate"].tolist() == [expected]
+
+
+@pytest.mark.parametrize(("contract_type", "settlement"), [
+    ("نسیه", "2026/02/29"),
+    ("نسیه", "2026/12/31 extra"),
+    ("نسیه", "1405/10/10"),  # As Gregorian this predates the trade, with no evidence of a Jalali credit format.
+    ("نقدی", "2026/12/31"),  # Gregorian handling is confined to the verified credit contract types.
+    ("نقدی", "1405/12/31"),
+    ("نقدی", "1405/10/10 extra"),
+])
+def test_physical_settlement_invalid_source_date_rejects_window(physical_post, contract_type, settlement):
+    row = physical_credit_record() | {"ContractType": contract_type, "SettlementDate": settlement}
+    physical_post.return_value = ime_response({"d": [row]})
+
+    with pytest.raises(RuntimeError, match=r"failed after rescue[\s\S]*invalid physical settlement date") as error:
+        ime.get_all_ime_physical_trades("1405-09-10", "1405-09-10")
+
+    assert repr(settlement) in str(error.value)
+    assert physical_post.call_count == 2
+
+
+def test_physical_settlement_invalid_window_can_be_rescued(physical_post):
+    row = physical_credit_record()
+    invalid = row | {"SettlementDate": "invalid"}
+    physical_post.side_effect = [ime_response({"d": [invalid]}), ime_response({"d": [row]}),
+                                 ime_response({"d": []})]
+
+    frame = ime.get_all_ime_physical_trades("1405-09-10", "1405-09-11", _rescue_chunk_size=0)
+
+    assert frame["SettlementJalaliDate"].tolist() == ["1405-10-10"]
+    assert frame["TradeValue"].tolist() == [326340190]
+    assert [(call.kwargs["json"]["GregorianFromDate"], call.kwargs["json"]["GregorianToDate"])
+            for call in physical_post.call_args_list] == [
+                ("1405/09/10", "1405/09/11"), ("1405/09/10", "1405/09/10"), ("1405/09/11", "1405/09/11")]
+
+
+def test_physical_settlement_nonstrict_discloses_unresolved_window(physical_post):
+    valid = physical_credit_record()
+    invalid = valid | {"date": "1405/09/11", "SettlementDate": "invalid"}
+    failed = ime_response({"d": [invalid]})
+    physical_post.side_effect = [ime_response({"d": [valid]}), failed, failed]
+
+    with pytest.warns(RuntimeWarning, match=r"Partial history[\s\S]*invalid physical settlement date"):
+        frame = ime.get_all_ime_physical_trades("1405-09-10", "1405-09-11", _chunk_size=0,
+                                               _max_workers=1, _strict=False)
+
+    assert frame["SettlementJalaliDate"].tolist() == ["1405-10-10"]
+    assert frame["TradeValue"].tolist() == [326340190]
+    assert physical_post.call_count == 3
+
+
 @pytest.mark.parametrize("result", ["[]", []])
 def test_physical_valid_empty_window(physical_post, result):
     physical_post.side_effect = [ime_response({"d": result})]

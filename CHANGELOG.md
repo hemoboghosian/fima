@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Convert IME physical credit and matched-credit payment due dates from Gregorian
+  to the existing `SettlementJalaliDate` column. Preserve source rows and native
+  financial values. Invalid settlement dates enter the physical report's bounded
+  window rescue.
 - Preserve discovery rows in `get_tickers(details=True)` when a ticker matches
   multiple instrument codes across the selected TSE and IFB constituents. Skip
   the publisher lookup, report the ticker and candidate codes, and leave the

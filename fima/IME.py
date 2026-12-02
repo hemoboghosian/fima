@@ -1,4 +1,5 @@
 from typing import Literal as _Literal
+from datetime import date as _date
 import requests, json, time, threading
 import pandas as pd
 import jdatetime as jd
@@ -248,6 +249,29 @@ def _clean_ime_physical_records(records) -> pd.DataFrame:
     return _public_frame(all_data.rename(columns=_IME_PHYSICAL_COLUMNS))
 
 
+def _normalize_ime_physical_settlement(value, contract_type, trading_date):
+    try:
+        text = text_or_na(value)
+        if text is pd.NA:
+            return text
+
+        if contract_type in ('نسیه', 'نسیه (مچینگ)'):
+            # IME offer notices joined by offer ID corroborate Gregorian credit
+            # payment due dates in the physical report (offers 1374235 and 1371516).
+            if not _fullmatch(r'[0-9]{4}/[0-9]{2}/[0-9]{2}', text):
+                raise ValueError('expected Gregorian YYYY/MM/DD for a credit contract')
+            due_date = jd.date.fromgregorian(date=_date.fromisoformat(text.replace('/', '-')))
+            if due_date < _parse_ime_jdate(trading_date):
+                raise ValueError(f'credit payment due date precedes trading date {trading_date}')
+            return due_date.isoformat()
+
+        if not _fullmatch(r'[0-9]{8}|[0-9]{4}([/-])[0-9]{1,2}\1[0-9]{1,2}', text):
+            raise ValueError('expected a Jalali date')
+        return jalali_date(text)
+    except ValueError as exc:
+        raise ValueError(f'invalid physical settlement date {value!r} for {contract_type!r}: {exc}') from exc
+
+
 def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | None = None, _chunk_size: int = 30, _max_workers: int = 2,
                                 _timeout=(20, 120), _max_retries: int = 3, _strict: bool = True, _verbose: bool = False,
                                 _rescue_chunk_size: int = 7) -> pd.DataFrame:
@@ -272,6 +296,7 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
         partial results with a RuntimeWarning if at least one window succeeds.
         A missing, invalid or out-of-window source trading date rejects the
         entire response. Each rescue request checks its own inclusive bounds.
+        An invalid settlement date also rejects the response for bounded rescue.
     _verbose : bool, default False
         Print progress and failed/rescued windows.
     _rescue_chunk_size : int, default 7
@@ -282,6 +307,10 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
     pandas.DataFrame
         GoodsName, Symbol, ProducerName, raw prices, supply/demand, TradeVolume,
         TradeValue, Currency, Unit and Jalali trading/delivery/settlement dates.
+        For IME credit and matched-credit contracts, Gregorian payment due dates
+        become YYYY-MM-DD Jalali strings in SettlementJalaliDate. A credit due
+        date must be on or after the row's trading date. Other settlement dates
+        use the Jalali convention and missing source dates remain missing.
         Valid empty results may be columnless. ClosingPrice is the source's weighted
         price. Quantity, quotation and value bases can differ (including
         thousand-rial display values); never assume price*volume equals value.
@@ -360,6 +389,8 @@ def get_all_ime_physical_trades(start_date: str | None = None, end_date: str | N
                     raise ValueError(f'invalid physical trading date: {source_date!r}') from exc
                 if not start <= date <= end:
                     raise ValueError(f'physical trading date {date} outside requested window')
+                record['SettlementDate'] = _normalize_ime_physical_settlement(
+                    record['SettlementDate'], record['ContractType'], date)
 
             return index, records, None, from_date, to_date
 
