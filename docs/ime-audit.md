@@ -104,6 +104,26 @@ These display symbols are **not established API filter identifiers**. Copper
 salaf/futures must not substitute for copper certificate history. A CDC feature
 must verify its current consumer, catalog and multi-product pagination first.
 
+### Legacy response integrity follow-up
+
+On 2026-12-02, one verified HTTPS POST per configured filter (`CD1GOC0001`,
+`CD1GOB0001`, `CD1SIB0001`) for Gregorian 2026-10-12 through 2026-10-13 returned
+HTTP 200 without redirects, `Success=true`, `TotalCount=0`, `HasNextPage=false`
+and `Data=[]`. The current consumer mapping, nonempty legacy data, field units
+and coverage remain open. The three existing live integration cases for
+1403-01-01 through 1403-01-31 also received typed empty histories and failed
+their nonempty coverage assertions.
+[Provider investigation](https://github.com/hemoboghosian/fima/issues/62)
+
+The legacy reader now checks exact returned `ContractCode` agreement with the
+configured filter, matching trading dates within the inclusive request window,
+and repeated observations within and across pages. Earlier source-shaped
+replays showed a silver row in a gold query, an out-of-range trading day and a
+75-unit observation counted twice. The fixture and live evidence establish
+neither a fallback `ContractID` mapping nor a date-only uniqueness rule.
+[Legacy reader behavior](ime.md#legacy-gold-and-silver-cdc)
+· [Implementation issue](https://github.com/hemoboghosian/fima/issues/252)
+
 ## Phase #139: continuous-certificate consumer investigation
 
 Rechecked 2026-11-09 against published 0.14.1 and clean local/origin `master`

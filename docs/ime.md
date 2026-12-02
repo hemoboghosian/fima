@@ -346,18 +346,29 @@ wrappers to raise KeyError/TypeError.
 ## Legacy gold and silver CDC
 
 `get_gold_and_silver_cd_trades(contract_type, start_date=None, end_date=None,
-_timeout=(10,45))` accepts the configured strings `gold_coin_cd`, `gold_bar_cd`,
-`silver_bar_cd`. **Accepted syntax is not verified current filter coverage**:
-[#62](https://github.com/hemoboghosian/fima/issues/62) and
-[#139](https://github.com/hemoboghosian/fima/issues/139) remain unresolved.
+_timeout=(10,45))` accepts the legacy selectors `gold_coin_cd`, `gold_bar_cd`
+and `silver_bar_cd`, with configured filters `CD1GOC0001`, `CD1GOB0001` and
+`CD1SIB0001`, respectively. Current legacy filter coverage and units remain
+unverified. [Gold/silver filter investigation](https://github.com/hemoboghosian/fima/issues/62)
+· [Current CDC consumer investigation](https://github.com/hemoboghosian/fima/issues/139)
 
 Dates here require Jalali YYYY-MM-DD, unlike other slash-capable IME functions.
-Start defaults/clamps to 1401-12-01 and end to today; reversed returns None.
-An unknown `contract_type` raises `KeyError`. Failed requests, malformed pages,
-repeated observations and incomplete results raise `RuntimeError`. A successful
-zero-total response keeps the typed date, volume and value columns. For nonempty
-histories, each page must report the same `TotalCount` and the final row count
-must match it. A live nonempty response from these filters remains unverified,
-so those checks establish consistency with the reported total. Financial values
-retain their source units.
+Start defaults/clamps to 1401-12-01, end defaults to today, and reversed ranges
+return `None`. An unknown `contract_type` raises `KeyError`.
+
+Every observation must supply a `ContractCode` that exactly matches the
+configured filter. `ContractID` is carried through when present and has no
+verified mapping to the filter. The Jalali `PersianDate` and Gregorian `DT`
+must be valid, agree on the source calendar day, and fall within the inclusive
+effective trading interval. Delivery dates can fall outside that interval.
+Financial values retain their source units.
+
+The reader checks for repeated observations within and across pages, ignoring
+the display row number `ROW`. Distinct observations on the same day are
+preserved. Every page must report the same `TotalCount` and the final row count
+must match it. Request failures, unverifiable observations, repeated
+observations and incomplete histories raise `RuntimeError`, including when the
+failure occurs on a later page. A successful zero-total response returns the
+typed date, volume and value columns. An empty response describes the result
+from the tested legacy filter, whose market coverage remains unverified.
 Do not substitute copper salaf, futures or standard certificates for CDC history.

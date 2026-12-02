@@ -358,6 +358,8 @@ def test_valid_empty_gold_history_is_an_empty_typed_table(cdc_post):
     assert result.columns.tolist() == ["GregorianDate", "JalaliDate", "TradeVolume", "TradeValue",
                                        "DeliveryGregorianDate", "DeliveryJalaliDate"]
     assert str(result.GregorianDate.dtype) == str(result.DeliveryGregorianDate.dtype) == "datetime64[ns]"
+    assert pd.api.types.is_numeric_dtype(result.TradeVolume)
+    assert pd.api.types.is_numeric_dtype(result.TradeValue)
 
 
 @pytest.mark.parametrize("contract, code, metal", [
@@ -392,6 +394,131 @@ def test_cdc_retrieves_complete_multipage_history(cdc_post):
 
     assert result.JalaliDate.tolist() == ["1405-07-20", "1405-07-21"]
     assert [call.kwargs["json"]["pageNumber"] for call in cdc_post.call_args_list] == [1, 2]
+
+
+@pytest.mark.parametrize("day, rows, reason", [
+    pytest.param(20, [cdc_row(20) | {"ContractCode": "CD1SIB0001"}], "ContractCode", id="silver-in-gold"),
+    pytest.param(21, [cdc_row(20)], "outside.*interval", id="previous-trading-day"),
+    pytest.param(20, [cdc_row(20), cdc_row(20) | {"ROW": 21}], "repeated.*within", id="75-units-counted-twice"),
+])
+def test_cdc_rejects_rb02_audit_counterexamples(cdc_post, day, rows, reason):
+    cdc_post.return_value = ime_response(cdc_page(len(rows), rows))
+    query_date = f"1405-07-{day}"
+
+    with pytest.raises(RuntimeError, match=rf"gold_bar_cd.*{query_date} to {query_date}.*page 1.*{reason}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", query_date, query_date)
+
+
+@pytest.mark.parametrize("code", [None, "", 12, ["CD1GOB0001"], " CD1GOB0001", "cd1gob0001"])
+def test_cdc_rejects_unverifiable_contract_codes(cdc_post, code):
+    cdc_post.return_value = ime_response(cdc_page(1, [cdc_row(20) | {"ContractCode": code}]))
+
+    with pytest.raises(RuntimeError, match="page 1.*ContractCode"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+
+def test_cdc_rejects_mixed_page_with_missing_contract_code(cdc_post):
+    unknown = cdc_row(21)
+    del unknown["ContractCode"]
+    cdc_post.return_value = ime_response(cdc_page(2, [cdc_row(20), unknown]))
+
+    with pytest.raises(RuntimeError, match="page 1.*ContractCode"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+
+@pytest.mark.parametrize("field, value", [
+    ("PersianDate", None),
+    ("PersianDate", "1405/07/20 extra"),
+    ("PersianDate", "1405/07-20"),
+    ("PersianDate", "1405/07/31"),
+    ("PersianDate", ["1405/07/20"]),
+    ("DT", None),
+    ("DT", "2026-10"),
+    ("DT", "2026-10-12T"),
+    ("DT", "2026-02-30"),
+    ("DT", "0000-10-12"),
+    ("DT", "2026-10-12T25:00:00"),
+    ("DT", "2026-10-12T00:01:00+03:99"),
+    ("DT", 20261012),
+])
+def test_cdc_rejects_invalid_trading_dates(cdc_post, field, value):
+    cdc_post.return_value = ime_response(cdc_page(1, [cdc_row(20) | {field: value}]))
+
+    with pytest.raises(RuntimeError, match=rf"page 1.*{field}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+
+@pytest.mark.parametrize("field", ["PersianDate", "DT"])
+def test_cdc_rejects_missing_trading_dates(cdc_post, field):
+    row = cdc_row(20)
+    del row[field]
+    cdc_post.return_value = ime_response(cdc_page(1, [row]))
+
+    with pytest.raises(RuntimeError, match=rf"page 1.*{field}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+
+@pytest.mark.parametrize("changes, reason", [
+    ({"ContractCode": "CD1SIB0001"}, "ContractCode"),
+    ({"DT": "2026-10-12"}, "PersianDate and DT.*disagree"),
+    ({"PersianDate": "1405/07/22", "DT": "2026-10-14"}, "outside.*interval"),
+])
+def test_cdc_rejects_invalid_later_observations(cdc_post, changes, reason):
+    cdc_post.side_effect = [
+        ime_response(cdc_page(2, [cdc_row(20)], True)),
+        ime_response(cdc_page(2, [cdc_row(21) | changes])),
+    ]
+
+    with pytest.raises(RuntimeError, match=rf"gold_bar_cd.*1405-07-20 to 1405-07-21.*page 2.*{reason}"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert cdc_post.call_count == 2
+
+
+@pytest.mark.parametrize("repeat", [cdc_row(20), dict(reversed(list(cdc_row(20).items())))])
+def test_cdc_rejects_exact_same_page_repetitions(cdc_post, repeat):
+    cdc_post.return_value = ime_response(cdc_page(2, [cdc_row(20), repeat]))
+
+    with pytest.raises(RuntimeError, match="page 1.*repeated.*within"):
+        ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+
+def test_cdc_preserves_distinct_same_day_observations_and_source_values(cdc_post):
+    first = cdc_row(20) | {
+        "DT": "2026-10-12T00:15:00.1234567+03:30", "ContractID": "0012",
+        "OpenInterest": 101, "ChangeOpenInterest": -3, "C_Buy": 7, "C_Sell": 8,
+        "Vol_Haghighi_Buy": 63, "Vol_Hoghooghi_Buy": 12,
+        "Val_Haghighi_Sell": 72000, "Val_Hoghooghi_Sell": 18000,
+    }
+    second = first | {"ROW": 21, "ContractID": "0013", "DeliveryDate": "2026-10-23"}
+    cdc_post.return_value = ime_response(cdc_page(2, [first, second]))
+
+    result = ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-20", "1405-07-21")
+
+    assert result.GregorianDate.tolist() == [pd.Timestamp("2026-10-12")] * 2
+    assert result.JalaliDate.tolist() == ["1405-07-20"] * 2
+    assert result.ContractID.tolist() == ["0012", "0013"]
+    assert result.DeliveryJalaliDate.tolist() == ["1405-07-30", "1405-08-01"]
+    fields = ["TradeVolume", "TradeValue", "ClosingPrice", "OpenInterest", "OpenInterestChange",
+              "CBuy", "CSell", "RetailBuyVolume", "InstitutionalBuyVolume",
+              "RetailSellValue", "InstitutionalSellValue"]
+    assert result[fields].values.tolist() == [[75, 90000, 1200, 101, -3, 7, 8, 63, 12, 72000, 18000]] * 2
+
+
+def test_cdc_preserves_selector_and_range_behavior(cdc_post):
+    cdc_post.return_value = ime_response(cdc_page())
+    assert ime.get_gold_and_silver_cd_trades("gold_bar_cd", "1405-07-21", "1405-07-20") is None
+    with pytest.raises(KeyError, match="unknown"):
+        ime.get_gold_and_silver_cd_trades("unknown", "1405-07-20", "1405-07-21")
+    cdc_post.assert_not_called()
+
+    for start in [None, "1401-11-29"]:
+        result = ime.get_gold_and_silver_cd_trades("gold_bar_cd", start)
+        assert result.empty
+        payload = cdc_post.call_args.kwargs["json"]
+        assert payload["fromDate"] == "2023-02-20"
+        assert payload["toDate"] == str(ime.jd.date.today().togregorian())
+        assert cdc_post.call_args.kwargs["timeout"] == (10, 45)
 
 
 @pytest.mark.parametrize("body, reason", [
