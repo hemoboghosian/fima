@@ -76,7 +76,7 @@ compressed archive bytes across build environments or timestamps.
 
 ## Public API compatibility checks
 
-`test/fixtures/public_api_100.json` records the fima 1.0.0 compatibility baseline. Each
+`test/fixtures/public_api_110.json` records the fima 1.1.0 compatibility baseline. Each
 function is keyed by its primary provider path, with its defining module,
 root re-export flag, additional supported paths, ordered parameter names and
 kinds, defaults where present, and resolved type hints. The file also lists
@@ -85,10 +85,10 @@ Type hints are compared by meaning across supported Python versions, and a
 defining module records provenance even when it is private.
 
 Review the baseline and API reference together for intentional additions or
-changes. Keep the 0.16.0 inventory as historical compatibility evidence.
+changes. Keep the 1.0.0 and 0.16.0 inventories as historical compatibility evidence.
 Run `python -m pytest test/test_public_api_baseline.py test/test_public_api_usability.py`
-for the 1.0.0 and historical checks, documentation and examples. Keep the
-independent financial and retrieval regressions when changing the API.
+for the current contract, historical compatibility, documentation and examples.
+Keep the independent financial and retrieval regressions when changing the API.
 
 CI checks the public API on Python 3.10 and 3.11. The package build
 also installs the wheel in a fresh virtual environment, runs `pip check`, and

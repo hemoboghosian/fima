@@ -1,18 +1,40 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
-- Read both Fipiran fund populations and verify their advertised counts. Keep
-  distinct compartments and listed instruments available for fund and NAV lookup.
-- Reconcile coherent empty World Bank exact indicator responses with the WDI
-  catalog, and allow TGJU history lookup past unrelated null identifiers.
-- Preserve CBI's monthly Esfand base-year change note in
-  `attrs["BaseYearChangeNotes"]` alongside the published rate.
-- Reuse previously discovered Codal filings with correction-chain validation.
-  Run Codal jobs with an HTTP request budget and resume from a checkpoint after
-  a pause, rate limit, or verification challenge.
-- Add inclusive Jalali session bounds to TSETMC client-type history.
-  Preserve per-date failures, source dates, and monetary units.
+### Fixes
+
+- **Fipiran** queries the ordinary and market-maker fund catalogs and checks
+  their advertised counts. Fund and NAV lookup preserve distinct compartments
+  and listed instruments. Incomplete responses raise an error, and unpublished
+  NAV values remain missing. [Fund guide](docs/funds.md)
+- **World Bank** reconciles a valid empty exact lookup with the WDI catalog to
+  distinguish an unknown indicator from inconsistent provider metadata.
+  **TGJU** history lookup skips unrelated null identifiers while checking the
+  requested instrument's identity and ambiguity.
+  **CBI** preserves the published Esfand rate and its base-year change note in
+  `attrs["BaseYearChangeNotes"]`.
+
+### Retrieval options
+
+- Pass `filings=` to `get_codal_data` to reuse verified filing rows without
+  repeating issuer-wide discovery. Fima validates the correction chain and
+  records that correction freshness is unverified.
+- Use `retrieve_codal_batch` to cap HTTP requests and resume from an in-memory
+  checkpoint that retains completed work. Batches stop on throttling or verification
+  challenges and honor a usable `Retry-After`. [Codal guide](docs/codal.md)
+- Pass inclusive Jalali `start_date` and `end_date` bounds to TSETMC client-type
+  history to request only the required trading sessions. Source dates, monetary
+  units, and per-date failure diagnostics are preserved. [TSETMC guide](docs/tsetmc.md)
+
+### Compatibility and provider limits
+
+Existing imports, call patterns, and default retrieval ranges remain supported.
+The new options on existing functions are keyword-only. Codal still controls
+access and verification, and historical NAV coverage depends on the fund
+provider. Provider outages and missing observations can still limit coverage.
+Codal publication-date filtering and integrated multi-period discovery are
+deferred until complete coverage of filings and late corrections can be verified.
 
 ## 1.0.0 (2026-12-03)
 

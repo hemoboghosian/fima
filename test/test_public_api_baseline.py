@@ -1,4 +1,4 @@
-"""Compatibility checks for the reviewed 1.0.0 candidate surface."""
+"""Compatibility checks for the current public API contract."""
 
 import inspect
 from pathlib import Path
