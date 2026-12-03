@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preserve exact TSETMC constituent instrument codes in `get_tickers` and
+  `get_index_companies` when the source includes large integers and missing
+  codes. Distinct instruments remain distinct during publisher enrichment and
+  constituent history lookup.
 - Convert IME physical credit and matched-credit payment due dates from Gregorian
   to the existing `SettlementJalaliDate` column. Preserve source rows and native
   financial values. Invalid settlement dates enter the physical report's bounded

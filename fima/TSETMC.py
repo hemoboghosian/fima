@@ -806,7 +806,7 @@ def _get_instrument_codes_tree_map() -> pd.DataFrame:
     return instrument_codes
 
 
-def _index_code(value):
+def _instrument_code(value):
     code = str(value)
     if code.isascii() and code.isdecimal() and code.strip('0'):
         return code
@@ -849,7 +849,7 @@ def get_indexes_status() -> pd.DataFrame:
 
     # Convert raw codes before pandas can coerce nullable integers to floats.
     indexes_status = pd.DataFrame(
-        [dict(row, insCode=_index_code(row.get('insCode'))) for row in tse_indexes_status + ifb_indexes_status]
+        [dict(row, insCode=_instrument_code(row.get('insCode'))) for row in tse_indexes_status + ifb_indexes_status]
     )
     indexes_status.rename(columns={'insCode': 'InstrumentCode', 'hEven': 'Time', 'xDrNivJIdx004': 'IndexValue',
                                  'xPhNivJIdx004': 'HighIndexValue', 'xPbNivJIdx004': 'LowIndexValue', 'xVarIdxJRfV': 'PercentageChange',
@@ -863,7 +863,7 @@ def get_indexes_status() -> pd.DataFrame:
 def _resolve_index_code(index):
     selected = get_indexes_status().loc[index, 'InstrumentCode']
     candidates = selected if isinstance(selected, pd.Series) else (selected,)
-    codes = {_index_code(candidate) for candidate in candidates}
+    codes = {_instrument_code(candidate) for candidate in candidates}
     if None in codes:
         raise ValueError(f'TSETMC catalog for index {index!r} contains a missing or invalid InstrumentCode.')
     if len(codes) != 1:
@@ -874,7 +874,7 @@ def _resolve_index_code(index):
 def _check_index_history_code(row, code, source):
     if 'insCode' not in row:
         raise ValueError(f'TSETMC {source} contains a missing insCode.')
-    if _index_code(row['insCode']) is None:
+    if _instrument_code(row['insCode']) is None:
         raise ValueError(f'TSETMC {source} contains an unverifiable insCode {row["insCode"]!r}.')
     _check_instrument_identity(row, 'insCode', code, source)
 
@@ -1044,6 +1044,14 @@ def get_index_last_intraday_data(index: str, *, allow_unverified_identity: bool 
     return result
 
 
+def _constituent_frame(records):
+    # Convert raw codes before pandas can coerce nullable integers to floats.
+    return pd.DataFrame([
+        dict(row, insCode=_instrument_code(row['insCode'])) if 'insCode' in row else row
+        for row in records
+    ])
+
+
 def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Return index-constituent quotes and optional recent closing history.
 
@@ -1059,8 +1067,9 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     -------
     tuple of pandas.DataFrame
         (quotes, history). Quotes are indexed by Ticker and contain string
-        InstrumentCode, raw source-rial prices, TransactionCount, TradeVolume
-        and TradeValue. History has Ticker, JalaliDate strings and ClosingPrice;
+        InstrumentCode (missing if invalid or unavailable), raw source-rial
+        prices, TransactionCount, TradeVolume and TradeValue.
+        History has Ticker, JalaliDate strings and ClosingPrice;
         it is an empty frame when thirty_days_history=False. Provider order and
         selected coverage are retained. A constituent snapshot is not a complete
         instrument master. Unknown index raises KeyError. Ambiguous names or
@@ -1070,7 +1079,7 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     index_instrument_code = _resolve_index_code(index)
     url = f"https://cdn.tsetmc.com/api/ClosingPrice/GetIndexCompany/{index_instrument_code}"
     index_companies_data = requests.get(url, timeout=15).json()
-    index_companies = pd.DataFrame(index_companies_data['indexCompany'])
+    index_companies = _constituent_frame(index_companies_data['indexCompany'])
     index_companies.rename(columns={'instrument': 'Instrument', 'priceChange': 'PriceChange', 'priceMin': 'LowPrice',
                                     'priceMax': 'HighPrice', 'priceYesterday': 'YesterdayPrice', 'priceFirst': 'OpeningPrice',
                                     'insCode': 'InstrumentCode', 'pClosing': 'ClosingPrice', 'pDrCotVal': 'LastPrice',
@@ -1083,10 +1092,9 @@ def get_index_companies(index: str, thirty_days_history: bool=False) -> Tuple[pd
     index_companies = index_companies[['Ticker', 'InstrumentName', 'InstrumentCode', 'YesterdayPrice', 'OpeningPrice', 'LowPrice',
                                        'HighPrice', 'ClosingPrice', 'PriceChange', 'LastPrice', 'TransactionCount', 'TradeVolume', 'TradeValue']]
     index_companies.set_index('Ticker', inplace=True, drop=True)
-    tickers_instrument_code = index_companies[['InstrumentCode']].reset_index().set_index('InstrumentCode')
-
     if thirty_days_history:
-        index_companies_past_30_days = pd.DataFrame(index_companies_data['relatedCompanyThirtyDayHistory'])
+        tickers_instrument_code = index_companies['InstrumentCode'].dropna().reset_index().set_index('InstrumentCode')
+        index_companies_past_30_days = _constituent_frame(index_companies_data['relatedCompanyThirtyDayHistory'])
         index_companies_past_30_days = index_companies_past_30_days[['insCode', 'dEven', 'pClosing']]
         index_companies_past_30_days.rename(columns={'insCode': 'InstrumentCode', 'dEven': 'GregorianDate', 'pClosing': 'ClosingPrice'}, inplace=True)
         index_companies_past_30_days['Ticker'] = \
@@ -1189,9 +1197,10 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
     Returns
     -------
     pandas.DataFrame
-        InstrumentCode (string), Ticker, InstrumentName and Market (TSE/IFB),
-        plus optional details. Copy Ticker into ticker-based APIs, or pass
-        InstrumentCode as ticker_instrument_code to get_ticker_historical_data.
+        InstrumentCode (exact string or missing), Ticker, InstrumentName and
+        Market (TSE/IFB), plus optional details. Copy Ticker into ticker-based
+        APIs, or pass InstrumentCode as ticker_instrument_code to
+        get_ticker_historical_data.
         Source order and source row indexes are retained without details.
         This universe consists of selected TSE/IFB index constituents, not an
         exhaustive master of historical, expired, derivative or other instruments.
@@ -1203,7 +1212,7 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
     tickers = pd.DataFrame(columns=['InstrumentCode', 'Ticker', 'InstrumentName', 'Market'])
     if tse:
         url = "https://cdn.tsetmc.com/api/ClosingPrice/GetIndexCompany/32097828799138957"
-        tse_tickers = pd.DataFrame(requests.get(url, timeout=15).json()['indexCompany'])
+        tse_tickers = _constituent_frame(requests.get(url, timeout=15).json()['indexCompany'])
         tse_tickers.rename(columns={'insCode': 'InstrumentCode'}, inplace=True)
         tse_tickers['Ticker'] = tse_tickers['instrument'].apply(lambda instrument: instrument['lVal18AFC'])
         tse_tickers['InstrumentName'] = tse_tickers['instrument'].apply(lambda instrument: instrument['lVal30'])
@@ -1212,7 +1221,7 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
         tickers = pd.concat([tickers, tse_tickers], axis=0)
     if ifb:
         url = "https://cdn.tsetmc.com/api/ClosingPrice/GetIndexCompany/43685683301327984"
-        ifb_tickers = pd.DataFrame(requests.get(url, timeout=15).json()['indexCompany'])
+        ifb_tickers = _constituent_frame(requests.get(url, timeout=15).json()['indexCompany'])
         ifb_tickers.rename(columns={'insCode': 'InstrumentCode'}, inplace=True)
         ifb_tickers['Ticker'] = ifb_tickers['instrument'].apply(lambda instrument: instrument['lVal18AFC'])
         ifb_tickers['InstrumentName'] = ifb_tickers['instrument'].apply(lambda instrument: instrument['lVal30'])
