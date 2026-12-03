@@ -155,6 +155,21 @@ def test_lookup_must_check_later_pages_before_choosing(provider):
     assert [c[1]['params']['page'] for c in provider['calls'] if c[0].endswith('/newsearch')] == [1, 2]
 
 
+def test_unrelated_null_catalog_id_does_not_block_global_history(provider):
+    provider['rows'] = lambda p: (
+        [dict(USD, n1=None)] if p['module'] == 'markets.internal' else [BRENT])
+    frame = TGJU.get_tgju_history('commodities-brent-oil')
+    assert len(frame) == 1
+    assert any('energy-brent-oil' in url for url, _ in provider['calls'])
+
+
+def test_null_id_for_matching_target_remains_an_error(provider):
+    provider['rows'] = [BRENT, dict(BRENT, n1=None)]
+    with pytest.raises(ValueError, match='malformed catalog instrument'):
+        TGJU.get_tgju_history('commodities-brent-oil')
+    assert not any('summary-table-data' in url for url, _ in provider['calls'])
+
+
 def test_ambiguous_name_never_silently_chooses(provider):
     provider['rows'] = [USD, dict(USD, mid=9, n1=10, s3='bank-dollar', category='ارز دولتی')]
     with pytest.raises(ValueError, match='[Aa]mbiguous.*price_dollar_rl.*bank-dollar'):

@@ -278,7 +278,7 @@ def _country_variables(header):
     return _variables(header, "country")
 
 
-def _page(payload, number, extract, *, series=False, max_records=None):
+def _page(payload, number, extract, *, series=False, max_records=None, exact_indicator=False):
     if extract is None:
         _require(isinstance(payload, list) and len(payload) == 2, "expected two-element JSON envelope")
         header = _mapping(payload[0], "header")
@@ -295,6 +295,9 @@ def _page(payload, number, extract, *, series=False, max_records=None):
                                   and header.get("lastupdated", False) is None),
                  "unexpected empty page sentinel")
         return metadata, []
+    if (exact_indicator and number == current == 1 and pages == total == 0
+            and 0 < size <= _PAGE_SIZE and payload[1] == []):
+        return metadata, []
     _require(number == current and 0 < size <= _PAGE_SIZE and 1 <= number <= pages <= _MAX_PAGES,
              f"invalid pagination for page {number} (limit {_MAX_PAGES} pages)")
     _require(total > 0 and pages == (total + size - 1) // size, "page count does not reconcile with total")
@@ -307,13 +310,15 @@ def _page(payload, number, extract, *, series=False, max_records=None):
     return metadata, records
 
 
-def _paged(client, path, parse, *, extract=None, params=None, series=False, max_records=None):
+def _paged(client, path, parse, *, extract=None, params=None, series=False, max_records=None,
+           exact_indicator=False):
     first = None
     records = {}
     for number in range(1, _MAX_PAGES + 1):
         payload, url = client.get(path, number, params or {})
         try:
-            page, rows = _page(payload, number, extract, series=series, max_records=max_records)
+            page, rows = _page(payload, number, extract, series=series, max_records=max_records,
+                               exact_indicator=exact_indicator)
             if first is None:
                 first, first_url = page, url
             else:
@@ -444,7 +449,8 @@ def _indicator(row):
 def _selected_indicator(client, code):
     exact_error = None
     try:
-        rows, _, url = _paged(client, f"source/2/indicator/{code}", _indicator, max_records=1)
+        rows, _, url = _paged(client, f"source/2/indicator/{code}", _indicator, max_records=1,
+                              exact_indicator=True)
     except _ProviderError as exc:
         if exc.codes != {120}:
             raise

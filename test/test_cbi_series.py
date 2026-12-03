@@ -125,6 +125,25 @@ def test_all_months_and_exact_duplicates(provider):
         f'1407-{m:02d}' for m in range(1, 13)]
 
 
+def test_monthly_base_year_note_preserves_rate_and_schema(provider):
+    provider['monthly'] = inflation('1361', rows=[('اسفند(تغییر سال پایه)', '۵۳.۱')]).replace('1361', '1401')
+    provider['initial'] = inflation().replace('1361', '1401')
+    result = CBI.get_cbi_inflation_rates()
+    assert list(result.columns) == ['JalaliMonth', 'InflationRate']
+    assert result.set_index('JalaliMonth').at['1401-12', 'InflationRate'] == 53.1
+    assert result.attrs['BaseYearChangeNotes'] == {'1401-12': 'تغییر سال پایه'}
+
+
+@pytest.mark.parametrize('rows, message', [
+    ([('اسفند(یادداشت ناشناخته)', '1')], 'unknown Persian month'),
+    ([('اسفند(تغییر سال پایه)', '1'), ('اسفند', '2')], 'conflicting monthly'),
+])
+def test_monthly_rejects_unverified_labels_and_conflicting_periods(provider, rows, message):
+    provider['monthly'] = inflation('1361', rows=rows)
+    with pytest.raises(RuntimeError, match=message):
+        CBI.get_cbi_inflation_rates()
+
+
 def test_annual_notes_missing_values_and_no_fabricated_dates(provider):
     result = CBI.get_cbi_inflation_rates('annual')
     assert list(result.columns) == ['JalaliYear', 'InflationRate', 'Note']

@@ -189,7 +189,7 @@ def _sources(client, category):
     return [{'module': matches[0]['_module'], 'batch': matches[0]['_batch']}]
 
 
-def _catalog_page(client, source, search, page):
+def _catalog_page(client, source, search, page, *, target=None):
     params = dict(source, page=page)
     if search is not None:
         params['q'] = _text(search)
@@ -199,12 +199,19 @@ def _catalog_page(client, source, search, page):
     rows = []
     for raw in data['list']:
         if (not isinstance(raw, dict) or not isinstance(raw.get('title'), str)
-                or not raw['title'].strip() or not raw.get('n1')
+                or not raw['title'].strip()
                 or not isinstance(raw.get('type'), str)):
+            raise ValueError('TGJU malformed catalog instrument')
+        symbol = raw.get('s3') or raw.get('s1') or raw.get('grade')
+        if not raw.get('n1'):
+            if (target is not None and 'n1' in raw and raw['n1'] is None
+                    and not any(target in _norm(value) for value in
+                                (raw['title'], raw.get('title_en'), symbol, raw.get('grade'))
+                                if isinstance(value, str))):
+                continue
             raise ValueError('TGJU malformed catalog instrument')
         if raw.get('batch') not in _families:
             continue
-        symbol = raw.get('s3') or raw.get('s1') or raw.get('grade')
         if not isinstance(symbol, str) or not symbol.strip() or any(x in symbol for x in '/?#'):
             raise ValueError('TGJU malformed instrument symbol')
         rows.append(dict(Symbol=symbol.strip(), Name=raw['title'].strip(), EnglishName=raw.get('title_en'),
@@ -269,12 +276,13 @@ def _resolve(client, instrument, category):
         queries.append(words)
     # Some new catalog symbols are not indexed verbatim by TGJU search.
     # Retry ordinary word search, but still select against the original name/symbol.
+    needle = _norm(instrument)
     for query in queries:
         candidates = {}
         for source in sources:
             seen = set()
             for page in range(1, _MAX_PAGES + 1):
-                rows, more, count = _catalog_page(client, source, query, page)
+                rows, more, count = _catalog_page(client, source, query, page, target=needle)
                 fingerprint = tuple(row['_id'] for row in rows)
                 if count and fingerprint and fingerprint in seen:
                     raise ValueError('TGJU catalog pagination repeated; narrow the category or search')
@@ -285,7 +293,6 @@ def _resolve(client, instrument, category):
                     break
             else:
                 raise ValueError('TGJU catalog pagination limit reached; narrow the category or search')
-        needle = _norm(instrument)
         exact = [row for row in candidates.values() if needle in {
             _norm(row['Name']), _norm(row['Symbol']), _norm(row['EnglishName'] or ''), _norm(row['_raw'].get('grade') or '')}]
         matches = exact or [row for row in candidates.values() if any(needle in _norm(row[k] or '') for k in ('Name', 'EnglishName', 'Symbol'))]

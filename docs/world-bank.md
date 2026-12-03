@@ -173,7 +173,10 @@ A verified empty response lists every requested year as omitted. Returned rows
 with null values count toward the reported page totals.
 
 Invalid arguments, unknown identifiers, and declared unsupported frequencies
-raise `ValueError`. Provider, HTTP, network, budget and validation failures
+raise `ValueError`. When the exact indicator endpoint reports a coherent
+empty first page, Fima checks the WDI catalog. A code missing from the catalog
+raises `ValueError`. A catalog entry missing from its exact endpoint raises
+`RuntimeError`. Provider, HTTP, network, budget and validation failures
 raise `RuntimeError`, including error envelopes sent with HTTP 200. The client
 uses verified HTTPS, bounded retries for transient failures, pages of up to 500
 records, a 20-page limit per endpoint, a 2 MiB decoded response limit, and a

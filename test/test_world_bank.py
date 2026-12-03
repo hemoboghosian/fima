@@ -333,6 +333,32 @@ def test_valid_catalog_distinguishes_unknown_indicator_from_provider_error(wire)
         wb.get_world_bank_series(CPI, "IRN", 2024, 2024)
 
 
+@pytest.mark.parametrize("listed", [False, True])
+def test_coherent_empty_exact_indicator_reconciles_source_catalog(wire, listed):
+    routes, calls, _ = wire
+    code = CPI if listed else "DT.NTR.DLXF.CD"
+    routes[f"source/2/indicator/{code}", 1] = catalog([], pages=0)
+    if listed:
+        expected = pytest.raises(RuntimeError, match="missing from its exact endpoint")
+    else:
+        expected = pytest.raises(ValueError, match="Unknown WDI indicator")
+    with expected:
+        wb.get_world_bank_series(code, "IRN", 2024, 2024)
+    assert [path for path, _ in calls][-2:] == [f"source/2/indicator/{code}", "source/2/indicator"]
+
+
+@pytest.mark.parametrize("empty", [catalog([indicator()], pages=0, total=0),
+                                  catalog([], pages=0, total=1),
+                                  catalog([], pages=0, size=0),
+                                  [page([], pages=0), None]])
+def test_malformed_empty_exact_indicator_does_not_use_catalog_fallback(wire, empty):
+    routes, calls, _ = wire
+    routes[f"source/2/indicator/{CPI}", 1] = empty
+    with pytest.raises(RuntimeError, match="invalid pagination"):
+        wb.get_world_bank_series(CPI, "IRN", 2024, 2024)
+    assert not any(path == "source/2/indicator" for path, _ in calls)
+
+
 def test_geography_outside_wdi_rejected(wire):
     with pytest.raises(ValueError, match="Unknown WDI geographies .*ZZZ"):
         wb.get_world_bank_series(CPI, ["IRN", "ZZZ"], 2024, 2024)
