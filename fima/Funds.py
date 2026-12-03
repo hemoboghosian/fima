@@ -1949,7 +1949,7 @@ def _fipiran_catalog_rows():
     url = "https://www.fipiran.ir/services/fund/fundcompare"
     records = []
     seen = {}
-    required = {"name", "fundType", "typeOfInvest", "fundSize", "initiationDate", "date"}
+    required = {"name", "fundType", "typeOfInvest", "initiationDate", "date"}
     for market_makers in (True, False):
         population = "market-maker" if market_makers else "ordinary"
         context = f"Fipiran {population} fund catalog"
@@ -2014,7 +2014,7 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
         instruments covered by market makers.
         FundName/FundTypeName identify the fund and type; RegistrationNumber
         and FundTypeID are strings. WebsiteAddress is the first host or pd.NA.
-        Missing allocation weights remain missing; valid zero remains zero.
+        Missing NAV and allocation weights remain missing; valid zero remains zero.
 
     Raises
     ------
@@ -2035,7 +2035,7 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
     advertised with HTTP. Website discovery uses HTTPS for those hosts too.
     """
     all_funds = _fipiran_catalog_rows()
-    for column, default in {"websiteAddress": None, "guarantor": None,
+    for column, default in {"websiteAddress": None, "guarantor": None, "fundSize": None,
                             "dividendIntervalPeriod": float("nan")}.items():
         if column not in all_funds:
             all_funds[column] = default

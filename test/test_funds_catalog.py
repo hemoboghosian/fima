@@ -90,6 +90,16 @@ def test_catalog_does_not_choose_between_conflicting_rows_for_one_id(monkeypatch
         Funds.get_all_funds()
 
 
+def test_catalog_keeps_funds_with_no_published_nav(monkeypatch):
+    rows = [_row("Marketmaker", "MM", 11), _row("Equity", "E")]
+    for row in rows:
+        del row["fundSize"]
+    _mock_provider(monkeypatch, rows[:1], rows[1:])
+    result = Funds.get_all_funds()
+    assert result["FundName"].tolist() == ["Marketmaker", "Equity"]
+    assert result["TotalNAV"].isna().all()
+
+
 def test_ordinary_fund_name_dispatches_nav_after_both_populations(monkeypatch):
     ordinary = dict(_row("Equity", "E"), websiteAddress=["equity.example"])
     calls = _mock_provider(monkeypatch, [_row("Marketmaker", "MM", 11)], [ordinary])
