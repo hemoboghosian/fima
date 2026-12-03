@@ -5,6 +5,7 @@ import requests
 from persian import convert_ar_characters
 from concurrent.futures import ThreadPoolExecutor
 from typing import Tuple, Literal
+import re
 import time
 import warnings
 from ._data import boolean_series, identifier_series, jalali_date, number_series, time_string
@@ -302,8 +303,21 @@ def _fetch_client_types_for_date(args):
     return _history_records_frame([row], 'recDate', _CLIENT_TYPE_COLUMNS)
 
 
+def _client_type_date_bound(value, name):
+    if value is None:
+        return None
+    try:
+        if isinstance(value, str) and re.fullmatch(r"\d{4}([-/])\d{2}\1\d{2}", value.strip()):
+            return jalali_date(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a valid Jalali date (YYYY-MM-DD or YYYY/MM/DD)") from exc
+    raise ValueError(f"{name} must be a valid Jalali date (YYYY-MM-DD or YYYY/MM/DD)")
+
+
 def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_workers: int = 10, *,
-                                            ticker_instrument_code: str | None = None) -> pd.DataFrame:
+                                            ticker_instrument_code: str | None = None,
+                                            start_date: str | None = None,
+                                            end_date: str | None = None) -> pd.DataFrame:
     """Return a ticker's daily retail/institutional trading breakdown.
 
     Parameters
@@ -314,6 +328,9 @@ def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_wor
         Legacy internal maximum concurrent date requests.
     ticker_instrument_code : str, optional
         InstrumentCode as an exact decimal string. Takes precedence over ticker.
+    start_date, end_date : str, optional
+        Inclusive Jalali session bounds in YYYY-MM-DD or YYYY/MM/DD form.
+        Either bound can be omitted. Omitting both requests all available sessions.
 
     Returns
     -------
@@ -329,13 +346,19 @@ def get_ticker_historical_trades_client_type(ticker: str | None = None, _max_wor
     -----
     Missing or invalid selectors, ambiguous names and missing or contradictory
     instrument codes in returned records raise ValueError. Initial lookup and
-    price-history errors propagate. Returned dates come from the source's
-    recDate. Diagnostic dates are the attempted trading dates from available
-    price history. See docs/tsetmc.md.
+    price-history errors propagate. Invalid or reversed bounds raise ValueError.
+    Returned dates come from the source's recDate. Bounds apply to diagnostic
+    and requested trading dates from available price history. No request is
+    made for a date absent from that history. See docs/tsetmc.md.
     """
+    start = _client_type_date_bound(start_date, "start_date")
+    end = _client_type_date_bound(end_date, "end_date")
+    if start is not None and end is not None and start > end:
+        raise ValueError("start_date must be on or before end_date")
     instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     jdates = get_ticker_historical_data(ticker_instrument_code=instrument_code).index.tolist()
-    args = [(jdate, instrument_code) for jdate in jdates]
+    args = [(jdate, instrument_code) for jdate in jdates
+            if (start is None or jdate >= start) and (end is None or jdate <= end)]
 
     ticker_historical_trades_client_type = _collect_dated_history(
         _fetch_client_types_for_date, args, _max_workers, 'get_ticker_historical_trades_client_type',

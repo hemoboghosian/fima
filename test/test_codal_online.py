@@ -13,7 +13,7 @@ from pandas.testing import assert_frame_equal
 
 from fima import (
     fetch_codal_report, get_codal_data, get_codal_tables,
-    list_codal_report_types, search_codal_filings,
+    list_codal_report_types, retrieve_codal_batch, search_codal_filings,
 )
 from fima import codal
 from fima.codal import CodalRequestError
@@ -563,6 +563,10 @@ def test_monthly_request_budget_includes_redirects_and_all_history(provider, mon
     rows = search_codal_filings("نمونه", "گزارش ماهانه", CURRENT)
     check(calls)
     assert rows.TracingNo.tolist() == [12, 11]
+    calls.clear()
+    reused = get_codal_data("نمونه", "گزارش ماهانه", CURRENT, filings=rows)
+    assert len(calls) == 3 and all("/Reports/" in url for url, _ in calls)
+    assert_frame_equal(reused, cold, check_exact=True)
 
     calls.clear()
     blocked = routes["/Reports/MonthlyActivity.aspx", "a", None]
@@ -578,6 +582,183 @@ def test_monthly_request_budget_includes_redirects_and_all_history(provider, mon
     assert len(calls) == 13
     assert baseline.equals(result)
     assert baseline.attrs == result.attrs
+
+
+@pytest.fixture
+def correction_chain(provider, monthly_payload):
+    routes, calls = provider
+    one = _letter(11, "a")
+    two = _letter(12, "b", corrected=True)
+    routes[3, 58, 1] = _results(two, total=2, pages=2)
+    routes[3, 58, 2] = _results(one, total=2, pages=2)
+    routes["a", None] = _html(dict(monthly_payload, tracingNo=11, kind=0), "a",
+                              extra=_revision("New", "b", 12))
+    routes["b", None] = _html(dict(monthly_payload, tracingNo=12, kind=1), "b",
+                              extra=_revision("Prev", "a", 11))
+    return routes, calls
+
+
+def test_verified_filings_reuse_preserves_revisions_and_avoids_search(correction_chain, monkeypatch):
+    routes, calls = correction_chain
+    args = ("نمونه", "گزارش ماهانه", CURRENT)
+    filings = search_codal_filings(*args)
+    calls.clear()
+    expected = get_codal_data(*args)
+    assert len(calls) == 4  # Two discovery pages and two report pages.
+    calls.clear()
+    monkeypatch.setattr(codal, "_issuer_taxonomy", lambda _: pytest.fail("unexpected taxonomy lookup"))
+    reused = get_codal_data(*args, filings=filings)
+    assert len(calls) == 2 and all("/Reports/" in url for url, _ in calls)
+    assert reused.attrs.pop("FilingSelection") == {
+        "Mode": "ProvidedFilings", "LatestCorrectionVerified": False,
+    }
+    assert_frame_equal(reused, expected, check_exact=True)
+    assert reused.attrs == expected.attrs
+    assert reused.attrs["RevisionTracingNos"] == [11, 12]
+    assert reused.ContentSha256.unique().tolist() == [sha256(routes["b", None]).hexdigest()]
+
+
+def test_verified_filings_fail_if_new_correction_is_missing(correction_chain, monthly_payload):
+    routes, _ = correction_chain
+    args = ("نمونه", "گزارش ماهانه", CURRENT)
+    filings = search_codal_filings(*args)
+    routes["b", None] = _html(dict(monthly_payload, tracingNo=12, kind=1), "b",
+                              extra=_revision("Prev", "a", 11) + _revision("New", "c", 13))
+    with pytest.raises(ValueError, match="outside the matching filings"):
+        get_codal_data(*args, filings=filings)
+    with pytest.raises(ValueError, match="incompatible"):
+        get_codal_data(*args, filings=filings.iloc[:1])
+
+
+def test_verified_filings_cannot_combine_two_issuers_with_the_same_symbol(correction_chain):
+    routes, calls = correction_chain
+    routes[3, 58, 2]["Letters"][0]["CompanyName"] = "ناشر دیگر"
+    args = ("نمونه", "گزارش ماهانه", CURRENT)
+    filings = search_codal_filings(*args)
+    calls.clear()
+    with pytest.raises(ValueError, match="do not identify one issuer"):
+        get_codal_data(*args, filings=filings)
+    assert not calls
+
+
+@pytest.mark.parametrize("column, value", [
+    ("IsConsolidated", True), ("TracingNo", 900), ("ReportingPeriodEnd", "1404/06/31"),
+    ("IsCorrected", False), ("Url", "https://codal.ir/Reports/Decision.aspx?LetterSerial=forged"),
+])
+def test_verified_filings_reject_changed_identity_before_downloading(correction_chain, column, value):
+    _, calls = correction_chain
+    args = ("نمونه", "گزارش ماهانه", CURRENT)
+    filings = search_codal_filings(*args)
+    filings.loc[0, column] = value
+    calls.clear()
+    with pytest.raises(ValueError, match="disagrees with provider metadata"):
+        get_codal_data(*args, filings=filings)
+    with pytest.raises(ValueError, match="different issuer"):
+        get_codal_data("دیگر", args[1], args[2], filings=filings.iloc[1:])
+    assert not calls
+
+
+def _batch_job(**kwargs):
+    return dict(symbol="نمونه", report_type="گزارش ماهانه", period=CURRENT, **kwargs)
+
+
+def test_batch_single_request_budget_resumes_taxonomy_pages_and_redirect(provider, monthly_payload):
+    routes, calls = provider
+    routes[3, 58, 1] = _results(_letter(99, "unused", date="1404/06/31"), total=2, pages=2)
+    routes[3, 58, 2] = _results(_letter(11, "a"), total=2, pages=2)
+    routes["/Reports/Decision.aspx", "a", None] = (
+        302, {"Location": "/Reports/MonthlyActivity.aspx?LetterSerial=a"}, {},
+    )
+    routes["/Reports/MonthlyActivity.aspx", "a", None] = _html(
+        dict(monthly_payload, tracingNo=11, kind=0), "a",
+    )
+    result = retrieve_codal_batch([_batch_job()], request_budget=1)
+    for _ in range(4):
+        assert result["stop_reason"] == "budget_exhausted"
+        assert result["requests_made"] == 1
+        assert not result["completed"]
+        result = retrieve_codal_batch(request_budget=1, checkpoint=result["checkpoint"])
+    assert result["stop_reason"] == "complete"
+    assert result["requests_made"] == 1 and result["checkpoint"] is None
+    assert len(result["completed"]) == 1 and len(calls) == 5
+    assert [params["PageNumber"] for _, params in calls if params] == [1, 2]
+
+
+@pytest.mark.parametrize("status, header, reason", [
+    (429, "60", "rate_limited"),
+    (429, "Tue, 14 Nov 2023 22:14:20 GMT", "rate_limited"),
+    (429, None, "rate_limited"),
+    (429, "bad header", "rate_limited"),
+    (503, "60", "provider_unavailable"),
+])
+def test_batch_preserves_completed_work_and_honors_retry_after(
+    correction_chain, monkeypatch, status, header, reason,
+):
+    routes, calls = correction_chain
+    tick = [1_700_000_000]
+    monkeypatch.setattr(codal, "time", lambda: tick[0])
+    monkeypatch.setattr(codal, "monotonic", lambda: tick[0] - 1_700_000_000)
+    filings = search_codal_filings("نمونه", "گزارش ماهانه", CURRENT)
+    calls.clear()
+    result = retrieve_codal_batch([_batch_job(filings=filings), _batch_job(), _batch_job(filings=filings)],
+                                  request_budget=3)
+    assert result["stop_reason"] == "budget_exhausted"
+    assert len(result["completed"]) == 1 and len(calls) == 3
+    second_page = routes[3, 58, 2]
+    routes[3, 58, 2] = (status, {"Retry-After": header} if header else {}, {})
+    paused = retrieve_codal_batch(request_budget=20, checkpoint=result["checkpoint"])
+    assert paused["stop_reason"] == reason
+    assert len(paused["completed"]) == 1 and paused["requests_made"] == 1 and len(calls) == 4
+    assert paused["retry_after"] == header
+    routes[3, 58, 2] = second_page
+    if header and header != "bad header":
+        assert paused["retry_in_seconds"] == 60
+        tick[0] += 59
+        cooldown = retrieve_codal_batch(request_budget=20, checkpoint=paused["checkpoint"])
+        assert cooldown["stop_reason"] == reason and cooldown["requests_made"] == 0
+        assert cooldown["retry_in_seconds"] == 1
+        tick[0] += 1
+    else:
+        assert paused["retry_in_seconds"] is None
+    complete = retrieve_codal_batch(request_budget=20, checkpoint=paused["checkpoint"])
+    assert complete["stop_reason"] == "complete" and len(complete["completed"]) == 3
+    assert complete["requests_made"] == 5
+    assert [params["PageNumber"] for _, params in calls if params] == [1, 2, 2]
+    for frame in complete["completed"]:
+        assert frame.attrs["RevisionTracingNos"] == [11, 12]
+
+
+@pytest.mark.parametrize("blocked, reason", [
+    (b'<html><h1 id="captchaTitle">Verify</h1></html>', "verification_required"),
+    (requests.ReadTimeout(), "request_error"),
+])
+def test_batch_stops_at_interrupted_correction_chain(correction_chain, blocked, reason):
+    routes, calls = correction_chain
+    filings = search_codal_filings("نمونه", "گزارش ماهانه", CURRENT)
+    original = routes["a", None]
+    routes["a", None] = blocked
+    calls.clear()
+    result = retrieve_codal_batch([_batch_job(filings=filings)] * 2, request_budget=20)
+    assert result["stop_reason"] == reason and not result["completed"]
+    assert len(calls) == result["requests_made"] == 2
+    routes["a", None] = original
+    resumed = retrieve_codal_batch(request_budget=1, checkpoint=result["checkpoint"])
+    assert resumed["stop_reason"] == "budget_exhausted"
+    assert len(resumed["completed"]) == 1 and len(calls) == 3
+    assert resumed["completed"][0].attrs["RevisionTracingNos"] == [11, 12]
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"request_budget": 0}, {"request_budget": True},
+    {"request_budget": 1, "jobs": []},
+    {"request_budget": 1, "jobs": [_batch_job(interactive=True)]},
+    {"request_budget": 1, "checkpoint": {}},
+])
+def test_invalid_batch_arguments_do_not_make_requests(provider, kwargs):
+    _, calls = provider
+    with pytest.raises(ValueError):
+        retrieve_codal_batch(**kwargs)
+    assert not calls
 
 
 @pytest.mark.parametrize("usable_predecessor", [True, False])

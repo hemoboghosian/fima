@@ -78,10 +78,9 @@ def test_get_all_funds_live(all_funds):
     for column in required_columns:
         assert column in all_funds.columns
 
-    market_makers = all_funds[all_funds["FundTypeName"] == "اختصاصی بازارگردانی"]
-    if not market_makers.empty:
-        assert "GroupId" in market_makers.columns
-        assert market_makers["GroupId"].isin(["0", "1"]).all()
+    market_makers = all_funds["FundTypeID"].eq("11")
+    assert market_makers.any() and (~market_makers).any()
+    assert all_funds.loc[market_makers, "GroupId"].isin(["0", "1"]).all()
 
 
 def test_rayan_nav_records_live():

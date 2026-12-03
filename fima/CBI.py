@@ -300,10 +300,14 @@ def _inflation_table(soup, frequency, year=None):
             raise ValueError("CBI inflation table has an unexpected row structure")
         period, rate = [c.get_text(" ", strip=True) for c in cells]
         if frequency == "monthly":
-            month = _MONTHS.get(_header(period))
+            label = _header(period)
+            note = _pd.NA
+            if label == _header("اسفند(تغییر سال پایه)"):
+                label, note = _header("اسفند"), "تغییر سال پایه"
+            month = _MONTHS.get(label)
             if month is None:
                 raise ValueError(f"CBI has an unknown Persian month: {period!r}")
-            records.append([f"{year}-{month}", rate])
+            records.append([f"{year}-{month}", rate, note])
         else:
             match = _re.fullmatch(r"([0-9]{4})\s*(?:\((.+)\))?", period.translate(_DIGITS))
             if not match:
@@ -311,12 +315,14 @@ def _inflation_table(soup, frequency, year=None):
             records.append([match[1], rate, match[2] or _pd.NA])
     if not records:
         raise ValueError("CBI inflation table is empty; completeness cannot be verified")
-    columns = ["JalaliMonth", "InflationRate"] if frequency == "monthly" else ["JalaliYear", "InflationRate", "Note"]
+    period_column = "JalaliMonth" if frequency == "monthly" else "JalaliYear"
+    columns = [period_column, "InflationRate", "Note"]
     result = _pd.DataFrame(records, columns=columns)
     result[columns[0]] = result[columns[0]].astype("string")
     result["InflationRate"] = _rates(result["InflationRate"])
-    if "Note" in result:
-        result["Note"] = result["Note"].astype("string")
+    result["Note"] = result["Note"].astype("string")
+    if frequency == "monthly" and result.drop_duplicates()["JalaliMonth"].duplicated().any():
+        raise ValueError("CBI has conflicting monthly rates or base-year annotations")
     return result
 
 
@@ -333,7 +339,8 @@ def get_cbi_inflation_rates(frequency: _Literal["monthly", "annual"]="monthly") 
     -------
     pandas.DataFrame
         Monthly: JalaliMonth (string YYYY-MM), InflationRate (float64 percentage
-        points). Annual: JalaliYear (string), InflationRate (float64), Note
+        points). Monthly base-year change notes are keyed by JalaliMonth in
+        attrs["BaseYearChangeNotes"]. Annual: JalaliYear (string), InflationRate (float64), Note
         (nullable string, including base-year annotations). No daily dates are
         invented. Exact duplicates are removed and periods sorted ascending.
 
@@ -375,6 +382,10 @@ def get_cbi_inflation_rates(frequency: _Literal["monthly", "annual"]="monthly") 
         except (_requests.RequestException, ValueError) as exc:
             raise RuntimeError(f"Unable to retrieve CBI inflation: {exc}") from exc
     result = _pd.concat(frames, ignore_index=True).drop_duplicates()
+    if frequency == "monthly":
+        notes = result.dropna(subset=["Note"]).set_index("JalaliMonth")["Note"]
+        result = result.drop(columns="Note")
+        result.attrs["BaseYearChangeNotes"] = notes.to_dict()
     return result.sort_values(result.columns[0], kind="stable").reset_index(drop=True)
 
 

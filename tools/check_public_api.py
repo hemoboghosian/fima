@@ -1,4 +1,4 @@
-"""Verify the fima 1.0.0 compatibility baseline against an installed wheel."""
+"""Verify the current fima compatibility baseline against an installed wheel."""
 
 import argparse
 import builtins
@@ -17,7 +17,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_100.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_110.json"
 
 
 def load_baseline():
@@ -230,6 +230,8 @@ def main():
     parser.add_argument("--wheel-version", required=True, help="Expected installed distribution version")
     args = parser.parse_args()
     snapshot = load_baseline()
+    require(snapshot["api_version"] == args.wheel_version,
+            f"API baseline {snapshot['api_version']} does not match wheel version {args.wheel_version}")
     root = validate_imports(snapshot)
     validate_wheel(root, args.wheel_version)
     print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "

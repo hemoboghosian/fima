@@ -28,7 +28,7 @@ def patch_request(monkeypatch, method, handler):
 
 @pytest.fixture
 def catalog():
-    return {"items": [{
+    return {"pageNumber": 1, "pageSize": 1, "totalCount": 1, "items": [{
         "name": "Fund A", "fundType": 1, "typeOfInvest": "Negotiable",
         "fundSize": 100, "initiationDate": "2020-01-01", "date": "2026-10-11",
         "websiteAddress": ["https://fund.example/home"], "guarantor": "----",
@@ -46,6 +46,8 @@ def mock_catalog(monkeypatch, catalog, types=None):
 
     def post(url, **kwargs):
         calls.append(("POST", url, kwargs))
+        if kwargs["json"]["showMarketMakers"] and isinstance(catalog, dict) and "totalCount" in catalog:
+            return response({"items": [], "pageNumber": 1, "pageSize": 0, "totalCount": 0})
         return response(catalog)
 
     patch_request(monkeypatch, "get", get)

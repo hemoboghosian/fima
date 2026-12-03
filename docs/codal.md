@@ -117,8 +117,58 @@ coverage. An unavailable statement or unsupported normalization raises
 for transport, access, and incomplete search failures. HTTP 429 stops the
 operation and reports the `Retry-After` value when provided. A valid wait
 in seconds or an HTTP date also stops new CODAL requests in the same Python
-process until the deadline. With the default `interactive=False`, human
+process until the deadline. The same cooldown applies to HTTP 503 with a
+valid `Retry-After`. With the default `interactive=False`, human
 verification raises `CodalRequestError`.
+
+### Reuse discovered filings
+
+Pass the original rows returned by `search_codal_filings()` as the
+`filings` keyword argument. Fima checks their issuer and report metadata,
+selects the requested standalone period and scope, and validates the correction
+links on the downloaded pages. Include the original and all known corrections.
+An unresolved correction link raises `ValueError`. The output preserves filing,
+source and revision provenance. `attrs["FilingSelection"]` records that
+discovery was skipped and correction freshness was unverified. Run a fresh
+exhaustive search when publication freshness matters.
+
+```python
+from fima import get_codal_data, search_codal_filings
+
+selector = dict(symbol="فولاد", report_type="گزارش ماهانه", period="1405/08/30")
+known_filings = search_codal_filings(**selector)
+report = get_codal_data(**selector, filings=known_filings)
+```
+
+### Bound and resume a batch
+
+Send a list of keyword argument mappings accepted by `get_codal_data`, either
+with or without `filings`. The budget counts outgoing requests including
+taxonomy, discovery, reports and redirects. A pause returns all completed
+frames in job order. Keep the returned checkpoint to continue the pending job
+in the same Python process. The checkpoint holds responses already received
+for that job, and resuming can span changes to the provider's catalog. Start
+fresh when a current search is required.
+
+```python
+from fima import retrieve_codal_batch
+
+result = retrieve_codal_batch(
+    [dict(selector, filings=known_filings)],
+    request_budget=2,
+)
+if result["stop_reason"] == "budget_exhausted":
+    result = retrieve_codal_batch(checkpoint=result["checkpoint"], request_budget=2)
+```
+
+`stop_reason` indicates completion, budget exhaustion, throttling, temporary
+provider unavailability, verification, request failure or invalid results.
+`requests_made` counts this invocation's outgoing requests. For throttling,
+`retry_after` exposes the original header and `retry_in_seconds` the remaining
+wait if usable. Resumption during a known cooldown returns without another
+HTTP request. A verification challenge stops the batch and leaves the caller
+in control. Use a provider-supported human verification flow separately when
+access requires it.
 
 ### Request count and complete results
 

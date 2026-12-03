@@ -129,6 +129,13 @@ from the year. Provider missing markers (including `-.-`) become `NaN`; absent
 notes are `pd.NA`. Both outputs remove exact duplicates, sort ascending and reset
 the index. An invalid frequency raises `ValueError` before any HTTP request.
 
+The monthly label `اسفند(تغییر سال پایه)` contributes the published Esfand rate.
+Its note is preserved in `monthly.attrs["BaseYearChangeNotes"]`, keyed by
+`JalaliMonth` (for example `{"1401-12": "تغییر سال پایه"}`). Keep these notes
+when exporting the observations. They mark a calculation-base change, and the
+published rates alone cannot establish a rebased CPI history. Conflicting
+monthly observations and unrecognized month labels raise a provider error.
+
 ## Normal exchange rates: `get_cbi_exchange_rates(...)`
 
 ```python

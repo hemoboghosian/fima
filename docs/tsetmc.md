@@ -162,6 +162,23 @@ transformations and serialization may discard attrs.
 
 ## Historical retrieval diagnostics
 
+`get_ticker_historical_trades_client_type` accepts inclusive, optional Jalali
+`start_date` and `end_date` strings in `YYYY-MM-DD` or `YYYY/MM/DD` format.
+Each bound is independent. Fima reads the exact instrument's price history once
+and sends daily client-type requests only for sessions inside the bounds. A
+date absent from the price history generates zero daily requests. The same
+per-date diagnostics and provider-reported observation dates apply.
+
+```python
+from fima import get_ticker_historical_trades_client_type
+
+client_history = get_ticker_historical_trades_client_type(
+    ticker_instrument_code="35425587644337450",
+    start_date="1405-07-18",
+    end_date="1405-07-25",
+)
+```
+
 در تاریخچهٔ سهامداران و نوع مشتری، `frame.attrs["Retrieval"]` نتیجهٔ درخواست‌های روزانه را ثبت می‌کند. `RequestedDateCount` تعداد تاریخ‌های درخواستی برگرفته از تاریخچهٔ قیمت موجود است. مجموع `SuccessfulDateCount` و `FailedDateCount` با آن برابر است. تعداد موفق‌ها شامل `EmptyDateCount`، یعنی تعداد پاسخ‌های خالی معتبر، نیز می‌شود. `FailedDates` و `EmptyDates` تاپل‌هایی از تاریخ‌های درخواستی شمسی با قالب `YYYY-MM-DD` و به ترتیب تاریخچهٔ قیمت‌اند.
 
 | `Status` | نتیجهٔ دریافت |

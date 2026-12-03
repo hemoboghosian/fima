@@ -49,16 +49,21 @@ def test_live_inflation_monthly_complete_years_and_values(monkeypatch):
     assert result.JalaliMonth.is_monotonic_increasing and not result.duplicated().any()
     months = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
     raw_count = 0
+    annotations = {}
     for year,soup in captured.items():
         table = next(t for t in soup.find_all('table') if t.find('tr').get_text(' ',strip=True) == 'ماه نرخ تورم')
         rows = table.find_all('tr')[1:]
         raw_count += len(rows)
         for row in rows:
             month,rate = [c.get_text(strip=True) for c in row.find_all('td')]
+            if month == 'اسفند(تغییر سال پایه)':
+                month = 'اسفند'
+                annotations[f'{year}-12'] = 'تغییر سال پایه'
             period = f'{year}-{months.index(month)+1:02d}'
             actual = result.loc[result.JalaliMonth == period,'InflationRate']
             assert len(actual) == 1 and actual.iloc[0] == float(rate.translate(DIGITS))
     assert len(result) <= raw_count
+    assert result.attrs['BaseYearChangeNotes'] == annotations
     print(json.dumps({'InflationYears':sorted(advertised),'MonthlyRows':len(result),
                       'EarliestMonth':result.JalaliMonth.min(),'LatestMonth':result.JalaliMonth.max()}))
 

@@ -68,6 +68,53 @@ def test_success_preserves_provider_observation_date(history_provider, reader):
     assert frame.attrs['Retrieval'] == retrieval('Success', 1, 1)
 
 
+def test_client_type_bounds_reduce_requests_and_keep_partial_outcomes(history_provider):
+    routes, get = history_provider
+    routes[DAILY_URL + FIRST + '/0']['closingPriceDaily'] = [
+        dict(daily(), insCode=FIRST, dEven=int(day)) for day in (DAY, OTHER_DAY, THIRD_DAY)
+    ]
+    member = READERS[CLIENT_TYPES][1]
+    routes[dated_url(CLIENT_TYPES, OTHER_DAY)] = {
+        member: dict(historical_payload(member, FIRST), recDate=int(OTHER_DAY))}
+    routes[dated_url(CLIENT_TYPES, THIRD_DAY)] = requests.ReadTimeout()
+    with pytest.warns(RuntimeWarning, match='1 of 3'):
+        full = CLIENT_TYPES(ticker_instrument_code=FIRST, _max_workers=1)
+    assert full.attrs['Retrieval']['RequestedDateCount'] == 3
+    assert get.call_count == 4
+    get.reset_mock()
+    with pytest.warns(RuntimeWarning, match='1 of 2'):
+        bounded = CLIENT_TYPES(ticker_instrument_code=FIRST, _max_workers=1,
+                               start_date="۱۴۰۵/۰۷/۲۶", end_date=THIRD_JALALI_DAY)
+    assert bounded.index.tolist() == [OTHER_JALALI_DAY]
+    assert bounded.attrs['Retrieval'] == retrieval('Partial', 2, 1, failed=(THIRD_JALALI_DAY,))
+    assert get.call_count == 3
+    assert {call.args[0] for call in get.call_args_list[1:]} == {
+        dated_url(CLIENT_TYPES, OTHER_DAY), dated_url(CLIENT_TYPES, THIRD_DAY)}
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"start_date": "1405-07-26"}, {"end_date": "1405-07-24"},
+    {"start_date": "1405-07-26", "end_date": "1405-07-28"},
+])
+def test_client_type_bounds_without_matching_sessions(history_provider, kwargs):
+    _, get = history_provider
+    frame = CLIENT_TYPES(ticker_instrument_code=FIRST, **kwargs)
+    assert frame.empty and frame.attrs['Retrieval'] == retrieval('NoTradingDates', 0, 0)
+    assert get.call_count == 1
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"start_date": "1405-07-31"}, {"end_date": "1405/07-25"},
+    {"end_date": "1405-07-25T00:00"}, {"start_date": True},
+    {"start_date": "1405-07-26", "end_date": "1405-07-25"},
+])
+def test_invalid_client_type_bounds_make_no_requests(history_provider, kwargs):
+    _, get = history_provider
+    with pytest.raises(ValueError, match='start_date|end_date'):
+        CLIENT_TYPES(ticker_instrument_code=FIRST, **kwargs)
+    assert not get.called
+
+
 @pytest.mark.parametrize('reader', [SHAREHOLDERS, CLIENT_TYPES])
 def test_partial_history_keeps_observations_and_reports_failures_in_request_order(
     history_provider, monkeypatch, reader,
