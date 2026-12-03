@@ -44,7 +44,7 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 
 | امضای تابع | کاربرد |
 | --- | --- |
-| `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
+| `get_ticker_historical_trades_client_type(ticker=None, _max_workers=10, *, ticker_instrument_code=None, start_date=None, end_date=None)` | Return daily retail/institutional trading breakdown by exact ticker or instrument code, with optional inclusive Jalali session bounds and [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_index_companies(index, thirty_days_history=False)` | Return constituent quotes and optional recent closes for an exact catalog name that identifies one valid index code. |
 | `get_ticker_historical_shareholders(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Return published shareholders by exact ticker or instrument code, with [daily retrieval diagnostics](tsetmc.md#historical-retrieval-diagnostics). |
 | `get_ticker_historical_market_caps(ticker=None, _max_workers=10, *, ticker_instrument_code=None)` | Calculate daily official closing price times historical shares by exact ticker or instrument code. |
@@ -226,7 +226,8 @@ See the [World Bank guide](world-bank.md) for typed signatures, schemas, example
 
 | API | کاربرد |
 | --- | --- |
-| `get_codal_data(symbol, report_type, period=None, *, statement=None, audited=None, duration_months=None, raw=False, max_pages=100, interactive=False)` | دریافت یک گزارش کدال با نام فارسی و بازگرداندن DataFrame. |
+| `get_codal_data(symbol, report_type, period=None, *, statement=None, audited=None, duration_months=None, raw=False, max_pages=100, interactive=False, filings=None)` | دریافت یک گزارش کدال با نام فارسی یا استفاده از اطلاعیه‌های از پیش شناسایی‌شده. |
+| `retrieve_codal_batch(jobs=None, *, request_budget, checkpoint=None)` | Run an ordered, resumable batch of Codal report requests with a request budget. |
 | `search_codal_filings(symbol, report_type, period=None, *, max_pages=100, interactive=False)` | جست‌وجوی گزارش‌های ناشر و نسخه‌های اصلاح‌شده. |
 | `fetch_codal_report(filing, *, statement=None, interactive=False)` | دریافت HTML ساخت‌یافته و برگهٔ صورت مالی برای یک ردیف جست‌وجو. |
 | `list_codal_report_types()` | فهرست نام‌ها و شناسه‌های دسته و نوع گزارش ناشران از کدال. |

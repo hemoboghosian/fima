@@ -3,9 +3,12 @@
 from collections.abc import Mapping
 from contextlib import ExitStack, contextmanager, suppress
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import timezone
 from email.utils import parsedate_to_datetime
+from inspect import signature
 import json
+from math import isfinite
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -29,7 +32,7 @@ from .codal_reports import (
 
 __all__ = [
     "CodalRequestError", "list_codal_report_types", "search_codal_filings",
-    "fetch_codal_report", "get_codal_data",
+    "fetch_codal_report", "get_codal_data", "retrieve_codal_batch",
 ]
 
 _SEARCH_HOST = "search.codal.ir"
@@ -100,6 +103,24 @@ class _HumanVerification(CodalRequestError):
         self.search = search
 
 
+class _InterruptedRequest(CodalRequestError):
+    """Transport or HTTP failure after previous requests may have succeeded."""
+
+
+class _RetryLater(_InterruptedRequest):
+    def __init__(self, status, retry_after, deadline):
+        wait = f" (Retry-After: {retry_after})" if retry_after else ""
+        state = "rate-limited the request" if status == 429 else "became unavailable"
+        super().__init__(f"CODAL temporarily {state} (HTTP {status}){wait}. Avoid retrying immediately.")
+        self.reason = "rate_limited" if status == 429 else "provider_unavailable"
+        self.retry_after = retry_after
+        self.deadline = deadline
+
+
+class _BudgetExhausted(CodalRequestError):
+    """The batch has sent as many HTTP requests as the caller allowed."""
+
+
 def _text(value):
     return " ".join(normalize("NFKC", value).translate(_TRANSLATION)
                     .replace("\u200c", " ").replace("\u200d", "")
@@ -118,39 +139,35 @@ _REPORT_NAMES = _aliases(_REPORT_ALIASES)
 _STATEMENT_NAMES = _aliases(_STATEMENT_ALIASES)
 
 
-def _rate_limit_error(retry_after):
-    wait = f" (Retry-After: {retry_after})" if retry_after else ""
-    return CodalRequestError(
-        f"CODAL temporarily rate-limited the request (HTTP 429){wait}. Avoid retrying immediately."
-    )
-
-
 def _retry_delay(retry_after):
     if re.fullmatch(r"[0-9]+", retry_after):
-        return float(retry_after)
+        delay = float(retry_after)
+        return delay if isfinite(delay) else None
     try:
         date = parsedate_to_datetime(retry_after)
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
         return max(0, date.timestamp() - time())
     except (ValueError, OverflowError, OSError):
-        return 0
+        return None
 
 
-def _remember_rate_limit(retry_after):
+def _remember_rate_limit(status, retry_after):
     global _rate_limit
-    delay = _retry_delay(retry_after) if retry_after else 0
-    if delay > 0:
+    delay = _retry_delay(retry_after) if retry_after else None
+    deadline = None if delay is None else monotonic() + delay
+    if delay:
         with _rate_limit_lock:
-            deadline = monotonic() + delay
             if _rate_limit is None or deadline > _rate_limit[0]:
-                _rate_limit = (deadline, retry_after)
+                _rate_limit = (deadline, status, retry_after)
+    return deadline
 
 
 def _check_rate_limit():
     with _rate_limit_lock:
         if _rate_limit is not None and monotonic() < _rate_limit[0]:
-            raise _rate_limit_error(_rate_limit[1])
+            deadline, status, retry_after = _rate_limit
+            raise _RetryLater(status, retry_after, deadline)
 
 
 def _codal_host(url, hosts):
@@ -161,11 +178,10 @@ def _codal_host(url, hosts):
 
 
 def _check_status(status, retry_after, host):
-    if status == 429:
-        _remember_rate_limit(retry_after)
-        raise _rate_limit_error(retry_after)
+    if status == 429 or (status == 503 and retry_after):
+        raise _RetryLater(status, retry_after, _remember_rate_limit(status, retry_after))
     if status != 200:
-        raise CodalRequestError(f"CODAL returned HTTP {status} from {host}")
+        raise _InterruptedRequest(f"CODAL returned HTTP {status} from {host}")
 
 
 def _checked_response(response, report, search):
@@ -200,25 +216,38 @@ def _checked_response(response, report, search):
     return data
 
 
-def _http_get(session, url, params, report):
+def _http_get(session, url, params, report, *, batch=None):
     hosts = _REPORT_HOSTS if report else {_SEARCH_HOST}
     content_type = "text/html" if report else "application/json"
     search = url == _SEARCH
     for _ in range(5):
         host = _codal_host(url, hosts)
         _check_rate_limit()
+        if batch is None:
+            response = None
+        else:
+            request = (url, tuple(sorted(params.items())) if params else (), report)
+            response = batch.replies.get(request)
         try:
-            response = session.get(
-                url, params=params, timeout=(10, 25), allow_redirects=False,
-                headers={"Accept": content_type, "User-Agent": "fima"},
-            )
+            if response is None:
+                if batch is not None:
+                    batch.charge()
+                response = session.get(
+                    url, params=params, timeout=(10, 25), allow_redirects=False,
+                    headers={"Accept": content_type, "User-Agent": "fima"},
+                )
         except requests.RequestException as exc:
-            raise CodalRequestError(f"CODAL request to {host} failed: {exc}") from exc
+            raise _InterruptedRequest(f"CODAL request to {host} failed: {exc}") from exc
         if response.is_redirect:
+            if batch is not None:
+                batch.replies[request] = response
             url = urljoin(response.url, response.headers["Location"])
             params = None
             continue
-        return _checked_response(response, report, search)
+        result = _checked_response(response, report, search)
+        if batch is not None:
+            batch.replies[request] = response
+        return result
     raise CodalRequestError("CODAL exceeded the redirect limit")
 
 
@@ -248,6 +277,29 @@ class _InteractiveSession:
             raise CodalRequestError("CODAL still requires human verification in the browser session") from exc
 
 
+@dataclass(frozen=True)
+class _BatchCheckpoint:
+    jobs: tuple
+    completed: tuple
+    replies: dict
+
+
+class _BatchSession:
+    def __init__(self, http, budget, replies):
+        self.http = http
+        self.budget = budget
+        self.requests_made = 0
+        self.replies = dict(replies)
+
+    def charge(self):
+        if self.requests_made >= self.budget:
+            raise _BudgetExhausted("CODAL batch request budget exhausted")
+        self.requests_made += 1
+
+    def get(self, url, params, report):
+        return _http_get(self.http, url, params, report, batch=self)
+
+
 @contextmanager
 def _codal_session(interactive):
     if type(interactive) is not bool:
@@ -258,7 +310,7 @@ def _codal_session(interactive):
 
 
 def _get(session, url, *, params=None, report=False):
-    if isinstance(session, _InteractiveSession):
+    if isinstance(session, (_InteractiveSession, _BatchSession)):
         return session.get(url, params, report)
     return _http_get(session, url, params, report)
 
@@ -368,11 +420,10 @@ def list_codal_report_types() -> pd.DataFrame:
     return pd.DataFrame(records, columns=("CategoryId", "CategoryName", "LetterTypeId", "LetterTypeName"))
 
 
-def _resolve(session, report_type):
+def _resolve_type(report_type, taxonomy):
     value = _key(report_type) if isinstance(report_type, str) else ""
     statement = _STATEMENT_NAMES.get(value)
     name = "صورت‌های مالی" if statement else _REPORT_NAMES.get(value)
-    taxonomy = _issuer_taxonomy(session)
     if name in {"صورت‌های مالی", "صورت‌های مالی میان‌دوره‌ای", "صورت‌های مالی سالانه"}:
         family = "financial"
         labels = {_key(label) for label in _FINANCIAL_LABELS}
@@ -393,6 +444,10 @@ def _resolve(session, report_type):
     if len(choices) > 1 and name is None:
         raise ValueError(f"نام گزارش {report_type!r} مبهم است. نام کامل گزارش را وارد کنید.")
     return name, family, statement, choices
+
+
+def _resolve(session, report_type):
+    return _resolve_type(report_type, _issuer_taxonomy(session))
 
 
 def _period(value):
@@ -505,6 +560,12 @@ def _search_symbol(symbol, max_pages):
     return _text(symbol)
 
 
+def _matches_period(row, name, period):
+    return ((not period or (row["ReportingPeriodEnd"] or "").startswith(period))
+            and (name != "صورت‌های مالی سالانه" or row["DurationMonths"] == 12)
+            and (name != "صورت‌های مالی میان‌دوره‌ای" or row["DurationMonths"] in range(1, 12)))
+
+
 def _search_rows(session, symbol, resolved, period, max_pages):
     name, family, _, choices = resolved
     if period and family == "announcement":
@@ -513,13 +574,7 @@ def _search_rows(session, symbol, resolved, period, max_pages):
     for choice in choices:
         for letter in _pages(session, symbol, choice, max_pages):
             row = _filing_record(letter, choice, family)
-            if _text(row["Symbol"]) != symbol:
-                continue
-            if period and not (row["ReportingPeriodEnd"] or "").startswith(period):
-                continue
-            if name == "صورت‌های مالی سالانه" and row["DurationMonths"] != 12:
-                continue
-            if name == "صورت‌های مالی میان‌دوره‌ای" and row["DurationMonths"] not in range(1, 12):
+            if _text(row["Symbol"]) != symbol or not _matches_period(row, name, period):
                 continue
             tracing = row["TracingNo"]
             if tracing in records:
@@ -528,6 +583,50 @@ def _search_rows(session, symbol, resolved, period, max_pages):
             else:
                 records[tracing] = row
                 yield row
+
+
+def _provided_filings(filings, symbol, report_type, period):
+    if (not isinstance(filings, pd.DataFrame) or not filings.columns.is_unique
+            or not set(_SEARCH_COLUMNS) <= set(filings)):
+        raise ValueError("filings must be a DataFrame from search_codal_filings()")
+    if filings.empty:
+        raise ValueError("filings must contain at least one previously discovered CODAL filing")
+    rows = filings.loc[:, list(_SEARCH_COLUMNS)].to_dict("records")
+    taxonomy = {}
+    choices = []
+    for row in rows:
+        category, kind = row["CategoryId"], row["LetterTypeId"]
+        labels = (row["CategoryName"], row["LetterTypeName"])
+        if (type(category) is not int or type(kind) is not int
+                or not all(isinstance(label, str) and _key(label) for label in labels)):
+            raise ValueError("Invalid category or letter type in supplied CODAL filing")
+        if taxonomy.setdefault((category, kind), labels) != labels:
+            raise ValueError("Conflicting category or letter type in supplied CODAL filings")
+        choices.append((category, labels[0], kind, labels[1]))
+    try:
+        resolved = _resolve_type(report_type, tuple(dict.fromkeys(choices)))
+    except CodalRequestError as exc:
+        raise ValueError("Supplied CODAL filings do not identify the requested report type") from exc
+    name, family, _, accepted = resolved
+    if period and family == "announcement":
+        raise ValueError("This report type has no supported reporting-period date. Search without period.")
+    seen = set()
+    matched = []
+    for row, choice in zip(rows, choices):
+        if choice not in accepted:
+            raise ValueError("Supplied CODAL filing belongs to a different report type")
+        verified = _filing_record(row["ProviderMetadata"], choice, family)
+        if any(type(verified[key]) is not type(row[key]) or verified[key] != row[key]
+               for key in _SEARCH_COLUMNS if key != "ProviderMetadata"):
+            raise ValueError(f"Supplied CODAL filing {verified['TracingNo']} disagrees with provider metadata")
+        if _text(verified["Symbol"]) != symbol:
+            raise ValueError(f"Supplied CODAL filing {verified['TracingNo']} belongs to a different issuer")
+        if verified["TracingNo"] in seen:
+            raise ValueError(f"Duplicate supplied CODAL filing {verified['TracingNo']}")
+        seen.add(verified["TracingNo"])
+        if _matches_period(verified, name, period):
+            matched.append(verified)
+    return resolved, iter(matched)
 
 
 def search_codal_filings(
@@ -613,7 +712,8 @@ def _validate_report(report, filing):
     if metadata.get("publishDateTime") and _published(metadata["publishDateTime"]) != filing["PublishDateTime"]:
         raise ValueError(f"Downloaded report publication time disagrees with CODAL search for filing {tracing}")
     serial = _query_value(source["Url"], "LetterSerial")
-    if not serial or (source["LetterSerial"] and source["LetterSerial"] != serial):
+    if (not serial or serial != _query_value(filing["Url"], "LetterSerial")
+            or (source["LetterSerial"] and source["LetterSerial"] != serial)):
         raise ValueError(f"Downloaded report letter serial disagrees with its source URL for filing {tracing}")
 
 
@@ -808,7 +908,7 @@ def get_codal_data(
     symbol: str, report_type: str, period: str | None = None, *,
     statement: str | None = None, audited: bool | None = None,
     duration_months: int | None = None, raw: bool = False, max_pages: int = 100,
-    interactive: bool = False,
+    interactive: bool = False, filings: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Retrieve one CODAL report as a DataFrame using a symbol and Persian report name.
 
@@ -822,12 +922,24 @@ def get_codal_data(
     issuer's own separate report and follows verified correction links.
     interactive=True opens visible Chromium when CODAL requires supported
     human verification and continues in the same browser session.
+    Pass filings from search_codal_filings() to skip taxonomy and discovery.
+    Include the original and every known correction for the selected issuer,
+    standalone scope and reporting period. The current report pages must
+    reconcile as one chain. Provided filings cannot establish that the chain
+    includes the latest release. This is recorded in attrs["FilingSelection"].
     The returned frame carries source and filing metadata in its attrs.
 
     Raises ValueError for unknown names, missing or incompatible filings,
     unavailable sheets, or unsupported normalization. Raises CodalRequestError
     for network, access, and incomplete-search failures.
     """
+    with _codal_session(interactive) as session:
+        return _get_codal_data(session, symbol, report_type, period, statement=statement, audited=audited,
+                               duration_months=duration_months, raw=raw, max_pages=max_pages, filings=filings)
+
+
+def _get_codal_data(session, symbol, report_type, period=None, *, statement=None, audited=None,
+                    duration_months=None, raw=False, max_pages=100, filings=None):
     period = _period(period)
     symbol = _search_symbol(symbol, max_pages)
     statement = _statement_name(statement)
@@ -835,29 +947,35 @@ def get_codal_data(
         raise ValueError("audited must be True, False or None")
     if duration_months is not None and (type(duration_months) is not int or not 1 <= duration_months <= 12):
         raise ValueError("duration_months must be from 1 to 12")
-    with _codal_session(interactive) as session:
+    if filings is None:
         resolved = _resolve(session, report_type)
-        _, family, implied, _ = resolved
-        if implied and statement and implied != statement:
-            raise ValueError("report_type and statement identify different financial sheets")
-        if family == "financial":
-            statement = statement or implied or "سود و زیان"
-        elif statement or audited is not None or duration_months is not None:
-            raise ValueError("statement, audited and duration_months apply to financial statements")
-        if family == "announcement" and not raw:
-            raise ValueError("This CODAL report type requires raw=True or search_codal_filings()")
         rows = _search_rows(session, symbol, resolved, period, max_pages)
-        if family == "announcement":
-            filing = next(rows, None)
-            if filing is None or next(rows, None) is not None:
-                raise ValueError("Use search_codal_filings() and fetch_codal_report() to choose one notice")
-            report = _fetch_report(session, filing, None)
-            revisions = [filing["TracingNo"]]
-        else:
-            filings = _candidate_filings(rows, family, period, audited, duration_months)
-            if not filings:
-                raise ValueError(f"No matching separate CODAL report for {symbol!r} and period {period!r}")
-            report, revisions = _fetch_revisions(session, filings, statement, family)
+    else:
+        resolved, rows = _provided_filings(filings, symbol, report_type, period)
+    _, family, implied, _ = resolved
+    if implied and statement and implied != statement:
+        raise ValueError("report_type and statement identify different financial sheets")
+    if family == "financial":
+        statement = statement or implied or "سود و زیان"
+    elif statement or audited is not None or duration_months is not None:
+        raise ValueError("statement, audited and duration_months apply to financial statements")
+    if family == "announcement" and not raw:
+        raise ValueError("This CODAL report type requires raw=True or search_codal_filings()")
+    if family == "announcement":
+        filing = next(rows, None)
+        if filing is None or next(rows, None) is not None:
+            raise ValueError("Use search_codal_filings() and fetch_codal_report() to choose one notice")
+        report = _fetch_report(session, filing, None)
+        revisions = [filing["TracingNo"]]
+    else:
+        candidates = _candidate_filings(rows, family, period, audited, duration_months)
+        if not candidates:
+            raise ValueError(f"No matching separate CODAL report for {symbol!r} and period {period!r}")
+        if filings is not None:
+            issuers = {_company_key(row["CompanyName"]) for row in candidates}
+            if len(issuers) != 1 or "" in issuers:
+                raise ValueError("Supplied CODAL filings do not identify one issuer")
+        report, revisions = _fetch_revisions(session, candidates, statement, family)
     if raw:
         frame = _raw_cells(report)
     elif family == "monthly":
@@ -866,4 +984,91 @@ def get_codal_data(
         frame = get_codal_financial_statements(report)
     frame.attrs["Filing"] = report["Filing"]
     frame.attrs["RevisionTracingNos"] = revisions
+    if filings is not None:
+        frame.attrs["FilingSelection"] = {"Mode": "ProvidedFilings", "LatestCorrectionVerified": False}
     return frame
+
+
+def _snapshot_jobs(jobs):
+    if not isinstance(jobs, (list, tuple)) or not jobs:
+        raise ValueError("jobs must be a non-empty list or tuple of get_codal_data arguments")
+    parameters = signature(get_codal_data)
+    copies = []
+    for job in jobs:
+        if not isinstance(job, Mapping) or "interactive" in job:
+            raise ValueError("Each CODAL batch job must be a mapping without interactive")
+        parameters.bind(**job)
+        arguments = dict(job)
+        filings = arguments.get("filings")
+        if isinstance(filings, pd.DataFrame):
+            records = deepcopy(filings.to_numpy(dtype=object).tolist())
+            arguments["filings"] = pd.DataFrame(records, columns=filings.columns, dtype=object)
+        copies.append(arguments)
+    return tuple(copies)
+
+
+def retrieve_codal_batch(
+    jobs: list[dict] | tuple[dict, ...] | None = None, *, request_budget: int,
+    checkpoint: object | None = None,
+) -> dict:
+    """Run ordered get_codal_data jobs with a limit on outgoing HTTP requests.
+
+    Start with a list or tuple of keyword-argument dicts. To resume, omit
+    jobs and pass the returned in-memory checkpoint. request_budget is a
+    positive integer and includes redirects, taxonomy, search and report
+    requests. Completed frames and successfully received responses for the
+    current job survive a pause. A resumed result still describes that
+    retrieval, including any search pages read before the pause.
+
+    Returns a dict with completed (a tuple in job order), checkpoint (None
+    on completion), requests_made in this call, stop_reason, and error (the
+    underlying exception or None). The next job's position is len(completed).
+    Stops for budget_exhausted, rate_limited, provider_unavailable,
+    verification_required, request_error or invalid_result. A provider
+    Retry-After is returned as retry_after, with retry_in_seconds if usable.
+    The operation returns immediately and blocks premature HTTP requests
+    during a known cooldown. Batches do not open an interactive browser.
+
+    Malformed batch arguments raise TypeError or ValueError before I/O.
+    """
+    if type(request_budget) is not int or request_budget < 1:
+        raise ValueError("request_budget must be a positive integer")
+    if checkpoint is None:
+        state = _BatchCheckpoint(_snapshot_jobs(jobs), (), {})
+    elif isinstance(checkpoint, _BatchCheckpoint) and jobs is None:
+        state = checkpoint
+    else:
+        raise ValueError("Pass jobs to start or a returned checkpoint to resume")
+    completed = list(state.completed)
+    reason = "complete"
+    error = retry_after = retry_in = None
+    with requests.Session() as http:
+        session = _BatchSession(http, request_budget, state.replies)
+        for job in state.jobs[len(completed):]:
+            try:
+                frame = _get_codal_data(session, **job)
+            except (CodalRequestError, ValueError) as exc:
+                error = exc
+                if isinstance(exc, _BudgetExhausted):
+                    reason = "budget_exhausted"
+                elif isinstance(exc, _RetryLater):
+                    reason = exc.reason
+                    retry_after = exc.retry_after
+                    if exc.deadline is not None:
+                        retry_in = max(0, exc.deadline - monotonic())
+                elif isinstance(exc, _HumanVerification):
+                    reason = "verification_required"
+                else:
+                    reason = "invalid_result" if isinstance(exc, ValueError) else "request_error"
+                    if not isinstance(exc, _InterruptedRequest):
+                        session.replies.clear()
+                break
+            completed.append(frame)
+            session.replies.clear()
+    frames = tuple(completed)
+    return {
+        "completed": frames,
+        "checkpoint": _BatchCheckpoint(state.jobs, frames, session.replies) if error else None,
+        "requests_made": session.requests_made,
+        "stop_reason": reason, "error": error, "retry_after": retry_after, "retry_in_seconds": retry_in,
+    }

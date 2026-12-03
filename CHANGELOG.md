@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Read both Fipiran fund populations and verify their advertised counts. Keep
+  distinct compartments and listed instruments available for fund and NAV lookup.
+- Reconcile coherent empty World Bank exact indicator responses with the WDI
+  catalog, and allow TGJU history lookup past unrelated null identifiers.
+- Preserve CBI's monthly Esfand base-year change note in
+  `attrs["BaseYearChangeNotes"]` alongside the published rate.
+- Reuse previously discovered Codal filings with correction-chain validation.
+  Run Codal jobs with an HTTP request budget and resume from a checkpoint after
+  a pause, rate limit, or verification challenge.
+- Add inclusive Jalali session bounds to TSETMC client-type history.
+  Preserve per-date failures, source dates, and monetary units.
+
 ## 1.0.0 (2026-12-03)
 
 ### TSETMC intraday migration

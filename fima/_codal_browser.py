@@ -17,8 +17,6 @@ from .codal import (
     _check_rate_limit,
     _check_status,
     _codal_host,
-    _rate_limit_error,
-    _remember_rate_limit,
 )
 
 _SEARCH_PAGE = "/ReportList.aspx"
@@ -137,11 +135,13 @@ class _CodalBrowser:
 
     def _observe_response(self, response):
         parts = urlsplit(response.url)
-        if (response.status == 429 and parts.scheme == "https"
-                and parts.netloc.lower() in _REPORT_HOSTS | {_SEARCH_HOST}):
+        if parts.scheme == "https" and parts.netloc.lower() in _REPORT_HOSTS | {_SEARCH_HOST}:
             retry_after = response.headers.get("retry-after")
-            _remember_rate_limit(retry_after)
-            self.rate_limited = _rate_limit_error(retry_after)
+            if response.status == 429 or (response.status == 503 and retry_after):
+                try:
+                    _check_status(response.status, retry_after, parts.netloc)
+                except CodalRequestError as exc:
+                    self.rate_limited = exc
 
     def page_closed(self):
         return any(page is not None and page.is_closed() for page in (self.search_page, self.report_page))

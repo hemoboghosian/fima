@@ -69,7 +69,7 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         'get_codal_monthly_activity', 'get_codal_financial_statements',
         'get_damodaran_datasets', 'get_damodaran_data',
         'get_world_bank_sources', 'get_world_bank_countries', 'get_world_bank_indicators', 'get_world_bank_series',
-        'get_codal_data', 'search_codal_filings', 'fetch_codal_report', 'list_codal_report_types',
+        'get_codal_data', 'search_codal_filings', 'fetch_codal_report', 'list_codal_report_types', 'retrieve_codal_batch',
         'get_crypto_coins', 'get_crypto_tickers', 'get_crypto_history', 'get_crypto_global',
         'get_cbi_monetary_aggregates', 'get_ifb_bond_yield_instruments',
     }
@@ -81,8 +81,12 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         module = next(node.module for node in ast.parse(Path(inspect.getsourcefile(fima)).read_text()).body
                       if isinstance(node, ast.ImportFrom) and any(a.name == name for a in node.names))
         assert function is getattr(importlib.import_module('fima.' + module), name)
-        assert [[p.name, p.kind.name, repr(p.default)]
-                for p in inspect.signature(function).parameters.values()] == expected['parameters']
+        parameters = [[p.name, p.kind.name, repr(p.default)]
+                      for p in inspect.signature(function).parameters.values()]
+        allowed = expected['parameters']
+        if name == 'get_ticker_historical_trades_client_type':
+            allowed = [*allowed, ['start_date', 'KEYWORD_ONLY', 'None'], ['end_date', 'KEYWORD_ONLY', 'None']]
+        assert parameters == allowed
 
 
 def test_every_public_function_has_parameter_help_and_api_navigation():
