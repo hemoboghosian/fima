@@ -331,3 +331,34 @@ def test_companies_keeps_separate_constituent_identity(monkeypatch, include_hist
     else:
         assert history.empty and history.columns.empty
     assert calls == [CATALOG_URL + '1', CATALOG_URL + '2', url]
+
+
+@pytest.mark.parametrize('include_history', [False, True])
+def test_companies_preserves_nullable_integer_codes(monkeypatch, include_history):
+    constituent = dict.fromkeys(('instrumentState', 'lastHEven', 'finalLastDate', 'nvt', 'mop',
+                                 'pRedTran', 'thirtyDayClosingHistory', 'last', 'id', 'dEven',
+                                 'hEven', 'iClose', 'yClose'), 0)
+    constituent.update(priceChange=8, priceMin=95, priceMax=117, priceYesterday=100, priceFirst=101,
+                       pClosing=108, pDrCotVal=110, zTotTran=7, qTotTran5J=250, qTotCap=27000)
+    code = 32097828799138956
+    payload = {
+        'indexCompany': [dict(constituent, insCode=value, instrument={'lVal18AFC': ticker, 'lVal30': ticker})
+                         for ticker, value in [('FIRST', code), ('SECOND', code + 1), ('OTHER', None)]],
+        'relatedCompanyThirtyDayHistory': [dict(insCode=value, dEven=20261017, pClosing=price)
+                                          for value, price in [(code + 1, 107), (code, 110)]],
+    }
+    serve(monkeypatch, ['000111'], COMPANIES_URL + '000111', payload)
+
+    quotes, history = TSETMC.get_index_companies(NAME, thirty_days_history=include_history)
+
+    assert quotes.index.tolist() == ['FIRST', 'SECOND', 'OTHER']
+    assert quotes['InstrumentCode'].iloc[:2].tolist() == [str(code), str(code + 1)]
+    assert pd.isna(quotes.loc['OTHER', 'InstrumentCode'])
+    assert quotes['TradeValue'].tolist() == [27000, 27000, 27000]
+    if include_history:
+        assert history.to_dict('records') == [
+            dict(Ticker='SECOND', JalaliDate='1405-07-25', ClosingPrice=107),
+            dict(Ticker='FIRST', JalaliDate='1405-07-25', ClosingPrice=110),
+        ]
+    else:
+        assert history.empty and history.columns.empty

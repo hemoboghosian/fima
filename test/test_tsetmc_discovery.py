@@ -177,6 +177,44 @@ def test_original_audit_wrong_issuer_capital(discovery_provider, capsys, reverse
 
 
 @pytest.mark.parametrize('market,source', [('TSE', TSE_URL), ('IFB', IFB_URL)])
+@pytest.mark.parametrize('both_markets', [False, True])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_nullable_integer_codes_keep_issuers_distinct(
+        discovery_provider, capsys, market, source, both_markets, reverse):
+    code = 32097828799138956
+    issuers = [(code, 'SAME', 'Issuer One', market), (code + 1, 'SAME', 'Issuer Two', market)]
+    if reverse:
+        issuers.reverse()
+    rows = {**ROWS, source: [*issuers, (None, 'OTHER', 'Unrelated missing code', market)]}
+    urls = [TSE_URL, IFB_URL] if both_markets else [source]
+    selection = {'tse': TSE_URL in urls, 'ifb': IFB_URL in urls}
+    original = discovery_provider.side_effect
+
+    def get(url, timeout):
+        if url == source:
+            return catalogue(rows[source])
+        if url == CODAL_URL + 'SAME':
+            return response({'codalPublisher': dict(DETAILS, displaySymbol='SAME', listedCapital='1200')})
+        return original(url, timeout)
+
+    discovery_provider.side_effect = get
+    basic = fima.get_tickers(**selection)
+    result = fima.get_tickers(**selection, details=True)
+
+    expected = expected_frame(urls, rows)
+    same = result.loc['SAME']
+    assert same[DETAIL_COLUMNS].isna().all().all(), same[['InstrumentCode', 'Capital']]
+    pd.testing.assert_frame_equal(basic, expected)
+    pd.testing.assert_frame_equal(result.drop(columns=DETAIL_COLUMNS), expected.set_index('Ticker'))
+    ordinary = [ticker for url in urls if url != source for _, ticker, _, _ in rows[url]]
+    assert discovery_provider.call_args_list == [
+        call(url, timeout=15) for url in [*urls, *urls, *(CODAL_URL + ticker for ticker in ordinary)]
+    ]
+    diagnostic, = [line for line in capsys.readouterr().out.splitlines() if 'Ambiguous TSETMC ticker' in line]
+    assert f"'SAME'. Candidate instrument codes: {code}, {code + 1}." in diagnostic
+
+
+@pytest.mark.parametrize('market,source', [('TSE', TSE_URL), ('IFB', IFB_URL)])
 @pytest.mark.parametrize('labels', [('SAME', 'SAME'), ('پيك', '  پیک ')])
 def test_within_market_collision_preserves_ordinary_enrichment(
         discovery_provider, capsys, market, source, labels):
@@ -209,10 +247,11 @@ def test_within_market_collision_preserves_ordinary_enrichment(
     assert ('SAME' if labels[0] == 'SAME' else 'پیک') in diagnostic
 
 
-def test_repeated_instrument_reuses_one_valid_publisher_response(discovery_provider, capsys):
-    rows = {TSE_URL: [('000123', '  پيك ', 'Issuer One', 'TSE'),
-                      ('000123', '  پيك ', 'Issuer One', 'TSE')],
-            IFB_URL: [('000123', 'پیک', 'Issuer One', 'IFB')]}
+@pytest.mark.parametrize('code', ['000123', 32097828799138957])
+def test_repeated_instrument_reuses_one_valid_publisher_response(discovery_provider, capsys, code):
+    rows = {TSE_URL: [(code, '  پيك ', 'Issuer One', 'TSE'),
+                      (code, '  پيك ', 'Issuer One', 'TSE')],
+            IFB_URL: [(str(code), 'پیک', 'Issuer One', 'IFB')]}
 
     def get(url, timeout):
         if url in rows:
