@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-03)
+
+### TSETMC intraday migration
+
+`get_index_last_intraday_data(index)` now requires a matching instrument code
+on every observation by default and raises `ValueError` when the provider
+omits identity. To accept an all-null identity response for one source-reported
+session, pass `allow_unverified_identity=True`. Keep the `RuntimeWarning` and
+the DataFrame's `attrs["Retrieval"]` with the result. The trading date is
+source-reported, and the index identity remains unverified. See the
+[migration guide](docs/data-migration.md#fima-100-tsetmc-intraday-identity).
+
+### Changes since 0.23.0
 
 - Preserve exact TSETMC constituent instrument codes in `get_tickers` and
   `get_index_companies` when the source includes large integers and missing
@@ -16,13 +28,8 @@
   supplementary fields missing. Validate each publisher response before
   assigning any fields, including its display ticker when supplied.
 - Resolve exact TSETMC index names to one valid instrument code for history and
-  constituent requests. Verify every daily and intraday observation's
-  instrument code before returning levels. Missing, invalid or contradictory
-  codes reject the whole response by default. The new keyword-only
-  `allow_unverified_identity=True` permits the observed all-null intraday
-  identity shape for one source-reported session with a `RuntimeWarning` and
-  `Retrieval` provenance. Existing intraday calls may now raise when TSETMC
-  omits identity.
+  constituent requests. Reject daily observations with missing, invalid or
+  contradictory codes and apply the intraday identity policy described above.
 - Reject legacy IME gold/silver certificate observations with a missing or
   contradictory contract code, missing or inconsistent trading dates, or a
   trading date outside the inclusive request bounds. Reject repeated
@@ -32,10 +39,10 @@
   window requested. Invalid responses enter bounded rescue. Unresolved windows
   raise in strict mode or produce the existing partial-history warning when
   other windows succeed in non-strict mode.
-- Record the intended 1.0.0 public API and compatibility policy. Check all
-  documented import paths, re-export identities, signatures, resolved type
-  hints and the Codal exception in the checkout and in a fresh wheel.
-- Prepare the Production/Stable classifier. The package version remains 0.23.0.
+- Establish the 1.0.0 [public API and compatibility policy](docs/api.md).
+  Check all documented import paths, re-export identities, signatures,
+  resolved type hints and the Codal exception in the checkout and in a fresh
+  wheel. Classify the release as Production/Stable.
 - Default `get_tickers(tse=True, ifb=True, details=False)` to both exchanges.
   Existing explicit selections, selected index-constituent endpoints, identifiers,
   schemas and Codal details behavior are preserved. Both markets disabled still
