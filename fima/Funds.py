@@ -1945,6 +1945,58 @@ def get_daily_asset_allocation(fund_name: str) -> pd.DataFrame:
     return _allocation_frame(_get_fund_history(fund_name, allocation=True))
 
 
+def _fipiran_catalog_rows():
+    url = "https://www.fipiran.ir/services/fund/fundcompare"
+    records = []
+    seen = {}
+    required = {"name", "fundType", "typeOfInvest", "fundSize", "initiationDate", "date"}
+    for market_makers in (True, False):
+        population = "market-maker" if market_makers else "ordinary"
+        context = f"Fipiran {population} fund catalog"
+        response = _request("POST", url, json={"regNos": [], "showMarketMakers": market_makers})
+        try:
+            data = _decode_json(response)
+        except ValueError as exc:
+            raise ValueError(f"{context}: {exc}") from exc
+        if not isinstance(data, dict) or data.get("status", 200) != 200:
+            raise ValueError(f"{context}: invalid provider response")
+        rows = data.get("items")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) and required <= row.keys()
+                                                for row in rows):
+            raise ValueError(f"{context}: malformed fund records")
+        # fundcompare returns one complete snapshot per selector. In a live
+        # probe it ignored the supplied pageNumber and pageSize arguments.
+        page, size, total = (data.get(key) for key in ("pageNumber", "pageSize", "totalCount"))
+        if (any(type(value) is not int for value in (page, size, total)) or page != 1
+                or not size == total == len(rows)):
+            raise ValueError(f"{context}: incomplete or inconsistent pagination")
+        for row in rows:
+            group = row.get("groupId")
+            if row["fundType"] == 11:
+                if (not isinstance(group, (int, float)) or isinstance(group, bool)
+                        or group < 0 or group % 1 != 0):
+                    raise ValueError(f"{context}: market-maker groupId must be a non-negative integer")
+                # Other market-maker groups represent underlying instruments.
+                if group not in (0, 1):
+                    continue
+            registration = row.get("regNo")
+            if pd.notna(text_or_na(registration)) and pd.notna(text_or_na(group)):
+                code = row.get("insCode")
+                identity = (str(registration), str(group), str(code) if pd.notna(text_or_na(code)) else None)
+                previous = seen.get(identity)
+                if previous is not None:
+                    if previous != row:
+                        raise ValueError(f"{context}: conflicting rows for fund identity {identity!r}")
+                    continue
+                seen[identity] = row
+            records.append(row)
+    if not records:
+        raise ValueError("Fipiran fund catalog contains no fund-level records")
+    # Missing instrument codes in market-maker records must not coerce long
+    # exact instrument identifiers in ordinary listings to float.
+    return pd.DataFrame(records, dtype=object)
+
+
 def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
     """Return available investment-fund information from Fipiran.
 
@@ -1970,7 +2022,9 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
         For connection, timeout, certificate, or HTTP errors from Fipiran.
         A redirect to HTTP raises requests.exceptions.InvalidSchema.
     ValueError
-        If the catalog or fund-type response is empty or malformed.
+        If the catalog or fund-type response is empty or malformed, a catalog
+        population does not reconcile with its advertised total, or rows for
+        the same fund identity conflict.
 
     Notes
     -----
@@ -1980,30 +2034,7 @@ def get_all_funds(_set_website_developers: bool = False) -> pd.DataFrame:
     published host in the existing catalog format, including hosts originally
     advertised with HTTP. Website discovery uses HTTPS for those hosts too.
     """
-    url = "https://www.fipiran.ir/services/fund/fundcompare"
-    response = _request("POST", url, json={"regNos": [], "showMarketMakers": True})
-    try:
-        all_funds = pd.DataFrame(_records(response, "items"))
-    except ValueError as exc:
-        raise ValueError(f"Fipiran fund catalog: {exc}") from exc
-    _require_columns(all_funds, ["name", "fundType", "typeOfInvest", "fundSize",
-                                "initiationDate", "date"], "Fipiran fund catalog")
-    market_makers = all_funds["fundType"].eq(11)
-    if market_makers.any():
-        _require_columns(all_funds, ["groupId"], "Fipiran fund catalog")
-        groups = all_funds.loc[market_makers, "groupId"]
-        valid_groups = groups.map(
-            lambda value: isinstance(value, (int, float)) and not isinstance(value, bool)
-            and value >= 0 and value % 1 == 0)
-        if not valid_groups.all():
-            raise ValueError("Fipiran market-maker groupId must be a non-negative integer")
-        # Fipiran's market-maker listing keeps parent groups 0 and 1.
-        # Other market-maker groups are instruments, not investment funds.
-        # Non-market-maker groups can be genuine fund compartments.
-        all_funds = all_funds.loc[
-            ~market_makers | all_funds["groupId"].isin([0, 1])].reset_index(drop=True)
-        if all_funds.empty:
-            raise ValueError("Fipiran fund catalog contains no fund-level records")
+    all_funds = _fipiran_catalog_rows()
     for column, default in {"websiteAddress": None, "guarantor": None,
                             "dividendIntervalPeriod": float("nan")}.items():
         if column not in all_funds:

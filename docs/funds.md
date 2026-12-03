@@ -59,6 +59,15 @@ if all_funds["FundName"].eq(fund_name).any():
 
 ارائه‌دهندگان قابل تشخیص شامل تدبیر پرداز، رایان هم‌افزا، مبنا، پیکاد، راهکار، نیکا و نوآوران هستند. پشتیبانی از یک ارائه‌دهنده به معنای در دسترس بودن همه وب‌سایت‌های آن نیست. خروجی `get_all_funds()` شامل صندوق‌های بازارگردانی نیز می‌شود. در صورت وجود چند نشانی، نخستین نشانی موجود انتخاب می‌شود و `WebsiteAddress` طبق قرارداد فقط نام میزبان منتشرشده در فهرست را نگه می‌دارد. اگر فیپیران نشانی را با HTTP منتشر کرده باشد، نام همان میزبان در فهرست حفظ می‌شود و کشف داده فقط از طریق HTTPS انجام می‌شود.
 
+`get_all_funds()` reads both the ordinary and market-maker selections from
+Fipiran. Each selection must provide a complete first page whose row count
+matches its advertised total, before Fima excludes the underlying instruments
+from the market-maker selection. Registration number, group ID, and exchange
+instrument code identify overlapping listings when supplied. Distinct groups
+and listed classes remain separate. Name-based NAV lookup raises on ambiguous
+matches. Catalog rows for multiple compartments can share the same fund-level
+valuation, so summing their NAVs can double-count assets.
+
 نوع صندوق به‌تنهایی تعیین‌کنندهٔ وجود تاریخچه نیست. برای صندوق‌های جسورانه، خصوصی، پروژه‌ای و زمین و ساختمان نیز ارائه‌دهنده و گزارش عمومی واقعی بررسی می‌شود؛ انتشار داده در برخی صندوق‌ها به معنی انتشار آن در همهٔ صندوق‌های آن نوع نیست. ارائه‌دهندهٔ ناشناخته، نبودن گزارش یا دادهٔ معیوب همچنان خطای صریح ایجاد می‌کند.
 
 در صفحه‌بندی ترکیب دارایی تدبیر پرداز، محدودهٔ تاریخ منتشرشده در پیوند «صفحهٔ بعد» حفظ می‌شود و شناسهٔ سبد از هویت تأییدشدهٔ همان صندوق گرفته می‌شود. تغییر سبد، پرش صفحه یا تغییر مبهم محدودهٔ تاریخ خطا ایجاد می‌کند؛ صفحهٔ خطای منبع به پایان تاریخچه یا دادهٔ ناقص تبدیل نمی‌شود.
