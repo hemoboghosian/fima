@@ -1,6 +1,6 @@
 # Public-data migration
 
-## Unreleased TSETMC intraday identity
+## fima 1.0.0 TSETMC intraday identity
 
 Existing `get_index_last_intraday_data(index)` calls now raise `ValueError`
 when TSETMC omits observation identity. By default, every observation must

@@ -1,4 +1,4 @@
-"""Verify the checked-in fima 1.0.0 candidate API against an installed wheel."""
+"""Verify the fima 1.0.0 compatibility baseline against an installed wheel."""
 
 import argparse
 import builtins

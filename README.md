@@ -10,6 +10,16 @@
 pip install fima
 ```
 
+## ارتقا به fima 1.0.0
+
+در نسخهٔ 1.0.0 تابع `get_index_last_intraday_data()` به‌طور پیش‌فرض کد ابزار هر
+مشاهدهٔ شاخص را بررسی می‌کند. اگر منبع شناسه را نفرستد، تابع `ValueError`
+می‌دهد. برای پذیرش آگاهانهٔ پاسخ یک جلسه با شناسه‌های خالی،
+`allow_unverified_identity=True` را بفرستید و هشدار و `attrs["Retrieval"]` را
+همراه داده نگه دارید. [راهنمای مهاجرت](https://github.com/hemoboghosian/fima/blob/master/docs/data-migration.md#fima-100-tsetmc-intraday-identity)
+و [تغییرات 1.0.0](https://github.com/hemoboghosian/fima/blob/master/CHANGELOG.md#100-2026-12-03)
+جزئیات بیشتری دارند.
+
 ## شروع سریع
 
 برای دریافت تاریخچهٔ خام قیمت سهام، نام نماد را وارد کنید:

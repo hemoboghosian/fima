@@ -7,8 +7,8 @@
 ### Public API compatibility
 
 The functions and provider import paths listed here, along with
-`fima.codal.CodalRequestError`, form the candidate compatibility baseline for
-1.0.0. A function imported through any of its listed paths is the same callable.
+`fima.codal.CodalRequestError`, form the compatibility baseline for fima 1.0.0.
+A function imported through any of its listed paths is the same callable.
 Private helpers, implementation modules, incidental imports and provider
 configuration constants are outside this contract.
 
@@ -33,8 +33,8 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | اختیار | `download_all_underlying_assets` → `Ticker` → زنجیره → `CallTicker`/`PutTicker` |
 | TGJU | گروه‌ها → `get_tgju_instruments` → `Symbol` → مشخصات/تاریخچه |
 | IME | گزارش کوتاه → `ProducerName`، `ContractCode` یا `Symbol`/`Code`؛ مشخصات قرارداد برای واحد |
-| IFB | پاسخ بدون فیلتر برای طبقه‌بندی‌ها؛ انتخابگر رسمی YTM برای شناسهٔ اوراق |
-| CBI | نرخ‌های آخرین گزارش → `CurrencyCode`/`CurrencyName`؛ انتخابگر رسمی برای ارزهای تاریخی |
+| IFB | پاسخ بدون فیلتر برای طبقه‌بندی‌ها؛ `get_ifb_bond_yield_instruments()` برای شناسهٔ اوراق در تاریخچهٔ YTM |
+| CBI | نرخ‌های آخرین گزارش → `CurrencyCode`/`CurrencyName`؛ `get_cbi_currencies()` برای ارزهای تاریخی |
 | KILID | `get_kilid_areas` → `Area`؛ نام نمایشی شناسه نیست |
 | IMF | شاخص‌ها → `Indicator`؛ جغرافیاها → `Country`، با حفظ نوع کشور/منطقه/گروه |
 
