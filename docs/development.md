@@ -76,7 +76,8 @@ compressed archive bytes across build environments or timestamps.
 
 ## Public API compatibility checks
 
-`test/fixtures/public_api_110.json` records the fima 1.1.0 compatibility baseline. Each
+`test/fixtures/public_api_110.json` records the fima 1.1.0 compatibility baseline
+and the additive TSE module contract. Each
 function is keyed by its primary provider path, with its defining module,
 root re-export flag, additional supported paths, ordered parameter names and
 kinds, defaults where present, and resolved type hints. The file also lists

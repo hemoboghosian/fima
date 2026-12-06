@@ -68,6 +68,7 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 | منبع | کاربرد و راهنما |
 | --- | --- |
 | TSETMC | [نمادها، قیمت سهام، شاخص‌ها، معاملات و سهامداران](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc.md) |
+| TSE | [آمار روزانهٔ معاملات، جریان نقدینگی، اندازهٔ بازار، شاخص‌ها و تفکیک صنعت، نماد و منطقه](https://github.com/hemoboghosian/fima/blob/master/docs/tse.md) |
 | Funds | [فهرست فیپیران و تاریخچهٔ NAV و ترکیب دارایی از وب‌سایت صندوق](https://github.com/hemoboghosian/fima/blob/master/docs/funds.md)؛ [فهرست و جزئیات مستقل صندوق‌های TSETMC](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc-funds.md) |
 | TGJU | [کشف نماد و قیمت‌های طلا، ارز و بازارهای جهانی](https://github.com/hemoboghosian/fima/blob/master/docs/tgju.md) |
 | Options | [زنجیره، قراردادها، تاریخچه، قیمت‌گذاری و Greeks](https://github.com/hemoboghosian/fima/blob/master/docs/options.md) |
@@ -88,6 +89,17 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 ابتدا فهرست همان منبع را دریافت کنید و مقدار ستون معرفی‌شده در راهنما را به تابع بعدی بدهید. نام نمایشی، کد ابزار، شماره ثبت صندوق و شناسهٔ وب‌سایت فرابورس یکسان نیستند.
 
 برای سهام، `get_tickers()` به‌طور پیش‌فرض هر دو بازار را انتخاب می‌کند و ستون‌های `Ticker` و `InstrumentCode` را می‌دهد. `get_tickers(ifb=False)` فقط بورس و `get_tickers(tse=False)` فقط فرابورس را انتخاب می‌کند. `get_tickers(details=True)` اطلاعات کدال را با یک درخواست جداگانه برای هر نماد اضافه می‌کند و می‌تواند به‌مراتب پرهزینه‌تر باشد. این فهرست اعضای شاخص‌های منتخب منبع است و همهٔ ابزارها را پوشش نمی‌دهد. برای شاخص‌ها، نام را از نمایهٔ `get_indexes_status()` انتخاب کنید. [فهرست کامل توابع](https://github.com/hemoboghosian/fima/blob/master/docs/api.md) امضا و راهنمای هر بخش را دارد.
+
+### آمار روزانهٔ بورس تهران
+
+```python
+from fima import TSE
+
+trades = TSE.get_market_trading("1405-09-01", "1405-09-11")
+```
+
+تاریخ‌ها شمسی و بازه شامل هر دو سر است. `TradeValue` ریال، `TradeVolume`
+تعداد سهم و `TradeCount` تعداد دفعات معامله است. [راهنمای پایگاه داده بورس تهران](https://github.com/hemoboghosian/fima/blob/master/docs/tse.md)
 
 ### کشف نماد TGJU و دریافت تاریخچه
 
