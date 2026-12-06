@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `fima.TSE` for verified daily Tehran Stock Exchange Database reports on
+  stock trading, investor liquidity, market size, indices, industries,
+  instruments and regions. [TSE guide](docs/tse.md)
+
 ## 1.1.0
 
 ### Fixes

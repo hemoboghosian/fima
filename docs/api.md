@@ -38,6 +38,24 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | KILID | `get_kilid_areas` → `Area`؛ نام نمایشی شناسه نیست |
 | IMF | شاخص‌ها → `Indicator`؛ جغرافیاها → `Country`، با حفظ نوع کشور/منطقه/گروه |
 
+## `fima.TSE`
+
+[پارامترها، واحدها، مثال‌ها و پوشش پایگاه داده بورس تهران](tse.md). Import the
+module with `from fima import TSE` and call its functions through `TSE`.
+
+| امضای تابع | کاربرد |
+| --- | --- |
+| `get_market_trading(start_date, end_date, *, segment="ordinary")` | Daily stock trade value, volume and count by market segment. |
+| `get_market_liquidity(start_date, end_date)` | Daily gross and net traded values by investor class for ordinary stocks. |
+| `get_market_size(start_date, end_date)` | Daily symbol count, share count and stock market capitalization. |
+| `get_index_history(index, start_date, end_date)` | Daily levels for one published TSE index. |
+| `get_industries()` | List selectors for ordinary industry stock trading. |
+| `get_industry_trading(industry_code, start_date, end_date)` | Daily ordinary stock trading in one industry. |
+| `get_instruments()` | List selectors for ordinary share and rights trading. |
+| `get_instrument_trading(instrument_code, start_date, end_date)` | Daily ordinary trading for one share or rights instrument. |
+| `get_regions()` | List region and channel selectors for stock trading. |
+| `get_regional_trading(region_code, start_date, end_date)` | Daily stock buy and sell statistics for one regional selector. |
+
 ## `fima.TSETMC`
 
 [پارامترها، خروجی، واحدها و محدودیت‌ها](tsetmc.md)
