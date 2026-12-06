@@ -1,10 +1,40 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-06)
 
-- Add `fima.TSE` for verified daily Tehran Stock Exchange Database reports on
-  stock trading, investor liquidity, market size, indices, industries,
-  instruments and regions. [TSE guide](docs/tse.md)
+### Tehran Stock Exchange Database
+
+Import `TSE` from `fima` for daily historical reports published by the Tehran
+Stock Exchange Database. History functions take inclusive Jalali date bounds
+and return pandas DataFrames with Jalali and Gregorian dates.
+
+| Function | Data |
+| --- | --- |
+| `get_market_trading` | Historical trading value, volume and execution count for five stock segments |
+| `get_market_liquidity` | Individual and institutional gross buy, gross sell and net buy values for ordinary stock trading |
+| `get_market_size` | Daily market capitalization, share count and symbol count |
+| `get_index_history` | Daily index levels for 12 named TSE indices |
+| `get_industries` | Industry codes and Persian labels for the trading report |
+| `get_industry_trading` | Daily ordinary stock trading statistics for one industry |
+| `get_instruments` | Exact instrument codes and tickers for the ordinary shares and rights report |
+| `get_instrument_trading` | Daily ordinary trading statistics for one share or rights instrument |
+| `get_regions` | Regional and channel codes and Persian labels |
+| `get_regional_trading` | Daily buy and sell values, volumes and execution counts for one regional selector |
+
+Identifiers remain strings and monetary values use unscaled Iranian rials
+(IRR). The module preserves source zeros and missing observations, and checks
+the number of historical observations against the official table before
+returning a series.
+
+Coverage varies by report and selector. The tested brokerage histories were
+empty. Fundamentals, additional market cuts and non-daily periods remain
+outside the supported reports. [TSE guide](docs/tse.md)
+
+```python
+from fima import TSE
+
+trades = TSE.get_market_trading("1405-09-01", "1405-09-11")
+```
 
 ## 1.1.0
 
