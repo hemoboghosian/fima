@@ -177,7 +177,7 @@ def historical_payload(field, code):
                      qTitNgJ=0, iSensVarP='', pPhSeaCotJ=0, pPbSeaCotJ=0, iAnuTran=0, xqVarPJDrPRf=0,
                      canceled=1)]
     if field == 'instrumentHistory':
-        return dict(insCode='0', cIsin=isin, instrumentID=instrument_id, zTitad=close * 100)
+        return dict(insCode='0', cIsin=isin, instrumentID=instrument_id, dEven=int(DAY), zTitad=close * 100)
     if field == 'shareShareholder':
         return [dict(shareHolderID=3, shareHolderName=f'Holder {close}', cIsin=isin,
                      dEven=int(DAY), numberOfShares=close * 2, perOfShares=2.5,
@@ -211,6 +211,8 @@ def history_provider(monkeypatch):
         payload = routes[url]
         if isinstance(payload, Exception):
             raise payload
+        if isinstance(payload, Mock):
+            return payload
         return response(payload)
 
     requests = Mock(side_effect=get)
@@ -334,6 +336,65 @@ def test_historical_market_cap_rejects_non_placeholder_wrong_code(history_provid
     routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}']['instrumentHistory']['insCode'] = SECOND
     with pytest.raises(ValueError, match='mismatched insCode'):
         TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+
+@pytest.mark.parametrize('observed_date', [20261018, 20261016, None, 0, '2026-10-17', 20261017.5])
+def test_market_cap_requires_share_count_for_requested_session(history_provider, observed_date):
+    routes, _ = history_provider
+    row = routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}']['instrumentHistory']
+    row['dEven'] = observed_date
+
+    result = TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+    assert result.index.tolist() == [JALALI_DAY]
+    assert result.ClosingPrice.tolist() == [100]
+    assert result[['NumberOfShares', 'MarketCap']].isna().all().all()
+
+
+@pytest.mark.parametrize('status', [302, 403, 429, 503])
+def test_market_cap_checks_http_status_before_parsing(history_provider, status):
+    routes, _ = history_provider
+    url = f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}'
+    failed_response = Mock(status_code=status, **{'json.return_value': routes[url]})
+    routes[url] = failed_response
+
+    result = TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+    failed_response.json.assert_not_called()
+    assert result.ClosingPrice.tolist() == [100]
+    assert result[['NumberOfShares', 'MarketCap']].isna().all().all()
+
+
+@pytest.mark.parametrize('shares', [None, 0, -1, True, 10.5, 'unknown', float('inf')])
+def test_market_cap_rejects_invalid_share_counts(history_provider, shares):
+    routes, _ = history_provider
+    routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}']['instrumentHistory']['zTitad'] = shares
+
+    result = TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+    assert result.ClosingPrice.tolist() == [100]
+    assert result[['NumberOfShares', 'MarketCap']].isna().all().all()
+
+
+def test_market_cap_uses_each_sessions_share_count_across_capital_increase(history_provider):
+    routes, _ = history_provider
+    prices = routes[DAILY_URL + FIRST + '/0']['closingPriceDaily']
+    old_shares = historical_payload('instrumentHistory', FIRST)
+    del old_shares['dEven']
+    old_shares['lastDate'] = 0  # Live dated snapshots omit dEven and use this placeholder.
+    routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{DAY}']['instrumentHistory'] = old_shares
+    for day, close, shares in [(20261018, 51, 20_000.0), (20261019, 53, '20000')]:
+        prices.append(dict(prices[0], dEven=day, pClosing=close))
+        routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/{day}'] = {
+            'instrumentHistory': dict(old_shares, zTitad=shares),
+        }
+    routes[f'{BASE_URL}Instrument/GetInstrumentHistory/{FIRST}/20261019']['instrumentHistory']['dEven'] = '20261019'
+
+    result = TSETMC.get_ticker_historical_market_caps(ticker_instrument_code=FIRST)
+
+    assert result[['ClosingPrice', 'NumberOfShares', 'MarketCap']].values.tolist() == [
+        [100, 10_000, 1_000_000], [51, 20_000, 1_020_000], [53, 20_000, 1_060_000],
+    ]
 
 
 @pytest.mark.parametrize('reader', [r for r, (_, field) in READERS.items() if field != 'trade'])
