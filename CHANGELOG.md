@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (2026-12-07)
+
+- Shorten the Persian README for GitHub and PyPI with install and upgrade
+  commands, quick examples, and a direct link to each provider guide.
+- Improve provider and public API navigation. Clarify report identifiers,
+  financial units, and coverage for current constituents, historically traded
+  equities, and Tehran Stock Exchange Database reports.
+- Add a Documentation link to the package metadata.
+
+This documentation-only patch preserves runtime behavior, the public API,
+and dependencies.
+
 ## 1.3.0 (2026-12-07)
 
 ### Historical equity discovery
