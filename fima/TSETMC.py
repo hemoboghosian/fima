@@ -4,6 +4,7 @@ import numpy as np
 import requests
 from persian import convert_ar_characters
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from typing import Tuple, Literal
 import re
 import time
@@ -840,7 +841,7 @@ def _index_name(value):
     return convert_ar_characters(value).replace('شاخص قیمت(وزنی-ارزشی)', 'شاخص قیمت (وزنی-ارزشی)')
 
 
-def _get_index_records(url, member, source):
+def _get_tsetmc_records(url, member, source):
     response = requests.get(url, timeout=15)
     response.raise_for_status()
     if not 200 <= response.status_code < 300:
@@ -865,10 +866,10 @@ def get_indexes_status() -> pd.DataFrame:
     propagate. See docs/tsetmc.md.
     """
     tse_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1"
-    tse_indexes_status = _get_index_records(tse_url, 'indexB1', 'SelectedIndexes/1')
+    tse_indexes_status = _get_tsetmc_records(tse_url, 'indexB1', 'SelectedIndexes/1')
 
     ifb_url = "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/2"
-    ifb_indexes_status = _get_index_records(ifb_url, 'indexB1', 'SelectedIndexes/2')
+    ifb_indexes_status = _get_tsetmc_records(ifb_url, 'indexB1', 'SelectedIndexes/2')
 
     # Convert raw codes before pandas can coerce nullable integers to floats.
     indexes_status = pd.DataFrame(
@@ -912,7 +913,7 @@ def _get_index_history(index, endpoint, member, required_fields):
     code = _resolve_index_code(index)
     source = f'{endpoint} for index {index!r} (code {code!r})'
     url = f'https://cdn.tsetmc.com/api/Index/{endpoint}/{code}'
-    records = _get_index_records(url, member, source)
+    records = _get_tsetmc_records(url, member, source)
     for position, row in enumerate(records, start=1):
         row_source = f'{source} row {position}'
         _check_index_history_code(row, code, row_source)
@@ -1004,7 +1005,7 @@ def get_index_last_intraday_data(index: str, *, allow_unverified_identity: bool 
     code = _resolve_index_code(index)
     source = f'GetIndexB1LastDay for index {index!r} (code {code!r})'
     url = f'https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/{code}'
-    records = _get_index_records(url, 'indexB1', source)
+    records = _get_tsetmc_records(url, 'indexB1', source)
     unverified = allow_unverified_identity and bool(records) and all(
         'insCode' in row and row['insCode'] is None for row in records
     )
@@ -1254,3 +1255,131 @@ def get_tickers(tse: bool = True, ifb: bool = True, details: bool = False) -> pd
 
     tickers = _public_frame(tickers)
     return _add_ticker_publisher_details(tickers) if details else tickers
+
+
+_EQUITY_INDEX_CODES = {'TSE': '32097828799138957', 'IFB': '43685683301327984'}
+_ARCHIVE_EQUITY_MARKETS = {
+    'IRO1': ('TSE', None),
+    'IRO3': ('IFB', None),
+    'IRO5': ('IFB', 'SME Market'),
+    'IRO7': ('IFB', 'Base Market'),
+}
+_HISTORICAL_TICKER_COLUMNS = [
+    'InstrumentCode', 'InstrumentID', 'Ticker', 'InstrumentName', 'Market',
+    'MarketBoard', 'FirstTradeJalaliDate', 'LastTradeJalaliDate',
+]
+
+
+def _historical_equity_records(url, member, source):
+    try:
+        return _get_tsetmc_records(url, member, source)
+    except requests.HTTPError as exc:
+        if exc.response is None or exc.response.status_code not in (502, 503, 504):
+            raise
+        time.sleep(0.5)
+        return _get_tsetmc_records(url, member, source)
+
+
+def _equity_index_sessions(market):
+    code = _EQUITY_INDEX_CODES[market]
+    source = f'{market} index calendar'
+    url = f'https://cdn.tsetmc.com/api/Index/GetIndexB2History/{code}'
+    records = _historical_equity_records(url, 'indexB2', source)
+    if not records:
+        raise ValueError(f'TSETMC {source} has no observations.')
+    dates = set()
+    for row in records:
+        _check_index_history_code(row, code, source)
+        try:
+            raw_date = str(row.get('dEven'))
+            if not re.fullmatch(r'[0-9]{8}', raw_date):
+                raise ValueError
+            dates.add(datetime.strptime(raw_date, '%Y%m%d').date())
+        except ValueError as exc:
+            raise ValueError(f'TSETMC {source} has an invalid dEven.') from exc
+    return dates
+
+
+def _historical_equity_day(day):
+    date_key = day.strftime('%Y%m%d')
+    source = f'equity archive for {date_key}'
+    url = f'https://cdn.tsetmc.com/api/ClosingPrice/GetInstrmentsHistoryInDay/{date_key}'
+    records = _historical_equity_records(url, 'closingPriceDailyHistoryWithInstDetails', source)
+    observed_codes = set()
+    equities = []
+    for row in records:
+        code = _instrument_code(row.get('insCode'))
+        if code is None:
+            raise ValueError(f'TSETMC {source} contains an invalid insCode.')
+        if code in observed_codes:
+            raise ValueError(f'TSETMC {source} contains a duplicate insCode {code!r}.')
+        observed_codes.add(code)
+        if str(row.get('dEven')) not in ('0', date_key):
+            raise ValueError(f'TSETMC {source} contains an invalid or mismatched dEven.')
+        instrument_id = row.get('instrumentID')
+        if not isinstance(instrument_id, str) or not re.fullmatch(r'[A-Z0-9]{12}', instrument_id):
+            raise ValueError(f'TSETMC {source} contains an invalid instrumentID.')
+        count = row.get('zTotTran')
+        if type(count) not in (int, float) or count < 0 or count % 1:
+            raise ValueError(f'TSETMC {source} contains an invalid zTotTran.')
+        market = _ARCHIVE_EQUITY_MARKETS.get(instrument_id[:4])
+        if not (count and market and instrument_id.endswith('0001')):
+            continue
+        ticker, name = row.get('lVal18AFC'), row.get('lVal30')
+        if any(value is not None and not isinstance(value, str) for value in (ticker, name)):
+            raise ValueError(f'TSETMC {source} contains invalid instrument labels.')
+        equities.append((code, instrument_id, ticker, name, *market))
+    return equities
+
+
+def get_historical_tickers(start_date: str, end_date: str, *, tse: bool = True,
+                           ifb: bool = True) -> pd.DataFrame:
+    """Discover ordinary equities with trades in the TSETMC daily archive.
+
+    start_date and end_date are inclusive Jalali strings in YYYY-MM-DD or
+    YYYY/MM/DD format. tse selects Tehran Stock Exchange and ifb selects Iran
+    Fara Bourse, including the verified Base Market and SME identifier groups.
+    At least one exchange is required.
+
+    Returns a DataFrame of strings with InstrumentCode, InstrumentID, Ticker,
+    InstrumentName, Market, MarketBoard, FirstTradeJalaliDate and
+    LastTradeJalaliDate. The dates bound observations of each distinct
+    archived identity and label combination within the interval. MarketBoard
+    is missing where the archive identifier does not establish a board.
+    InstrumentID is TSETMC's archive field. The archive has no separate cIsin
+    field or full listing history. Labels are as supplied by the archive.
+
+    Invalid input, malformed data or no eligible observations on a selected
+    exchange's index session raise ValueError. Request errors propagate.
+    See docs/tsetmc.md for coverage and completeness limits.
+    """
+    markets = [market for market, selected in (('TSE', tse), ('IFB', ifb)) if selected]
+    if not markets:
+        raise ValueError('At least one of tse and ifb must be True.')
+    if start_date is None or end_date is None:
+        raise ValueError('start_date and end_date must be valid Jalali dates.')
+    start, end = (
+        jd.date(*map(int, _client_type_date_bound(value, name).split('-'))).togregorian()
+        for value, name in ((start_date, 'start_date'), (end_date, 'end_date'))
+    )
+    if start > end:
+        raise ValueError('start_date must be on or before end_date.')
+    days = [start + timedelta(days=offset) for offset in range((end - start).days + 1)]
+    observations = {}
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        sessions = dict(zip(markets, executor.map(_equity_index_sessions, markets)))
+        for day, equities in zip(days, executor.map(_historical_equity_day, days)):
+            observed_markets = {row[4] for row in equities}
+            for market, market_sessions in sessions.items():
+                if day in market_sessions and market not in observed_markets:
+                    raise ValueError(
+                        f'TSETMC equity archive for {day:%Y%m%d} is missing trades for a {market} index session.'
+                    )
+            jalali = jd.date.fromgregorian(date=day).isoformat()
+            for equity in equities:
+                if equity[4] in sessions:
+                    observations.setdefault(equity, [jalali, jalali])[1] = jalali
+
+    frame = pd.DataFrame([(*identity, *dates) for identity, dates in observations.items()],
+                         columns=_HISTORICAL_TICKER_COLUMNS, dtype='string')
+    return frame.sort_values(['FirstTradeJalaliDate', 'InstrumentCode'], ignore_index=True)

@@ -21,7 +21,8 @@ from .TSEInstitutions import get_all_institutions
 from .TSETMC import (get_ticker_historical_trades_client_type, get_index_companies, get_ticker_historical_shareholders,
                      get_ticker_historical_market_caps, get_tickers, get_ticker_historical_data, get_index_historical_data,
                      get_indexes_status, get_supervision_lists, get_ticker_intraday_trades, get_share_changes,
-                     get_price_adjustments, get_index_last_intraday_data, adjust_historical_prices)
+                     get_price_adjustments, get_index_last_intraday_data, adjust_historical_prices,
+                     get_historical_tickers)
 from .Funds import (get_all_funds, get_daily_navs, get_daily_asset_allocation,
                     get_tsetmc_funds, get_tsetmc_fund_details, get_tsetmc_fund_types)
 from .TGJU import (get_tgju_categories, get_tgju_instruments, get_tgju_market,

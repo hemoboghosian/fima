@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Add `get_historical_tickers(start_date, end_date, *, tse=True, ifb=True)`
+  for ordinary equities observed trading in TSETMC's archive, including IFB
+  Base Market and SME groups. Preserve exact instrument codes and archive
+  labels, and verify archive coverage against index sessions. The 1395
+  comparison found 571 ordinary equities across 242 sessions, including 202
+  codes absent from the current selected index constituents.
+
 ## 1.2.0 (2026-12-06)
 
 ### Tehran Stock Exchange Database

@@ -1,0 +1,8 @@
+{
+  "fima.TSETMC.get_historical_tickers": {
+    "defined_in": "fima.TSETMC",
+    "root": true,
+    "parameters": [["start_date", "POSITIONAL_OR_KEYWORD"], ["end_date", "POSITIONAL_OR_KEYWORD"], ["tse", "KEYWORD_ONLY", "True"], ["ifb", "KEYWORD_ONLY", "True"]],
+    "annotations": {"start_date": "str", "end_date": "str", "tse": "bool", "ifb": "bool", "return": "pandas.DataFrame"}
+  }
+}

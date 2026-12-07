@@ -18,10 +18,16 @@ from unittest.mock import patch
 
 
 BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_120.json"
+UNRELEASED = BASELINE.with_name("public_api_unreleased.json")
 
 
 def load_baseline():
-    return json.loads(BASELINE.read_text(encoding="utf-8"))
+    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
+    additions = json.loads(UNRELEASED.read_text(encoding="utf-8"))
+    require(not snapshot["functions"].keys() & additions.keys(),
+            "Unreleased API additions must leave published entries intact")
+    snapshot["functions"].update(additions)
+    return snapshot
 
 
 def require(condition, message):
