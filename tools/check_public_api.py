@@ -17,17 +17,11 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_120.json"
-UNRELEASED = BASELINE.with_name("public_api_unreleased.json")
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_130.json"
 
 
 def load_baseline():
-    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
-    additions = json.loads(UNRELEASED.read_text(encoding="utf-8"))
-    require(not snapshot["functions"].keys() & additions.keys(),
-            "Unreleased API additions must leave published entries intact")
-    snapshot["functions"].update(additions)
-    return snapshot
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
 
 
 def require(condition, message):
