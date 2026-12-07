@@ -2,7 +2,7 @@
 
 [فهرست API](api.md) · [پایگاه داده بورس تهران](https://www.tse.ir/tsedb/main-page) · [گزارش‌ها و راهنمای بورس](https://www.tse.ir/tsedb/chart)
 
-`fima.TSE` گزارش‌های تاریخی روزانهٔ پایگاه داده بورس تهران را دریافت می‌کند. این پایگاه، آمار تجمیعی بازار و تفکیک معاملات بر اساس نوع سرمایه‌گذار، صنعت، نماد و منطقه را منتشر می‌کند. برای قیمت و معاملات درون‌روزی ابزارها، وضعیت تابلو یا اطلاعات فرابورس، پوشش [TSETMC](tsetmc.md) را ببینید. شناسه‌های انتخاب گزارش TSE را از فهرست همان گزارش بگیرید.
+`fima.TSE` گزارش‌های تاریخی روزانهٔ پایگاه داده بورس تهران را دریافت می‌کند. این پایگاه، آمار تجمیعی بازار و تفکیک معاملات بر اساس نوع سرمایه‌گذار، صنعت، نماد و منطقه را منتشر می‌کند. برای قیمت و معاملات درون‌روزی ابزارها، وضعیت تابلو یا اطلاعات فرابورس، پوشش [TSETMC](tsetmc.md) را ببینید. شناسهٔ هر گزارش TSE را از فهرست همان گزارش بگیرید. برای نمونه، `InstrumentCode` در `TSE.get_instruments()` شناسه‌ای مانند `IRO1FOLD0001` است. در توابع TSETMC، `ticker_instrument_code` رشته‌ای عددی است.
 
 ```python
 from fima import TSE
@@ -34,9 +34,10 @@ remaining columns. IRR means **unscaled Iranian rials**.
 | `get_regional_trading(region_code, start_date, end_date)` | آمار معاملات / مناطق / بازار سهام و حق تقدم / سهام. Pass a `RegionCode` from `get_regions()`. | `RegionCode`, `RegionName` (strings), `BuyValue`, `SellValue` (IRR), `BuyVolume`, `SellVolume` (shares), `BuyCount`, `SellCount` (executions) |
 
 Use the discovered codes as strings and keep the provider's Persian labels.
-Each history requires explicit dates. Each industry, instrument, or regional
-call takes one code. Regional figures are buy-side and sell-side statistics
-under the exchange's reported categories. The regional selector list includes
+Each history requires explicit dates. Pass the same date twice for one day.
+Each industry, instrument, or regional call takes one code. Regional figures
+are buy-side and sell-side statistics under the exchange's reported categories.
+The regional selector list includes
 `آنلاین` (online), so it should be interpreted as the exchange's reporting
 classification.
 

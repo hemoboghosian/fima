@@ -55,6 +55,7 @@ test = [
 [project.urls]
 Homepage = "https://github.com/hemoboghosian/fima"
 Repository = "https://github.com/hemoboghosian/fima"
+Documentation = "https://github.com/hemoboghosian/fima/blob/master/docs/api.md"
 PyPI = "https://pypi.org/project/fima/"
 
 [tool.setuptools]

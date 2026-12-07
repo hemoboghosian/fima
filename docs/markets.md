@@ -4,12 +4,12 @@
 
 این مثال‌ها از توابع عمومی ماژول‌ها استفاده می‌کنند. داده‌های آنلاین به دسترسی ارائه‌دهنده وابسته‌اند؛ برای مشاهدهٔ خروجی‌های بزرگ از چند ردیف نخست استفاده کنید.
 
-### IMF WEO (0.16.0)
+### IMF WEO
 
 ```python
 from fima import get_imf_indicators, get_imf_series
 
-print(get_imf_indicators(search="current account"))
+print(get_imf_indicators(search="GDP"))
 growth = get_imf_series("NGDP_RPCH", ["IRN", "USA"], 2020, 2027)
 print(growth.pivot(index="Period", columns="Country", values="Value"))
 print(growth.attrs["IndicatorMetadata"])
@@ -18,9 +18,9 @@ print(growth.attrs["Coverage"])
 
 سری‌های سالانهٔ منتخب WEO شامل برآورد و پیش‌بینی هم می‌شوند؛ مرز کشوربه‌کشور
 دادهٔ قطعی و پیش‌بینی مشخص نشده است. واحدهای اصلی و شناسه‌های منبع حفظ می‌شوند.
-این قابلیت از نسخهٔ ۰٫۱۶٫۰ در دسترس است؛ [پوشش، محدودیت فیلترها و شرایط IMF](imf.md).
+[پوشش، محدودیت فیلترها و شرایط IMF](imf.md)
 
-### مسکن KILID (0.15.0)
+### مسکن KILID
 
 ```python
 from fima import get_kilid_areas, get_kilid_house_price_history, get_kilid_area_comparison
@@ -36,11 +36,11 @@ print(comparison[["Area", "AreaName", "PublishedPricePerSquareMeterToman", "Data
 تعداد ردیف‌ها لزوماً برابر با ماه‌های درخواستی نیست؛ دلار و طلای ۱۸ عیار
 مقادیر منتشرشدهٔ منبع هستند و ماه پایانی آن‌ها ممکن است با تومان متفاوت باشد.
 قواعد جغرافیایی، داده‌های مدل‌شده، واحدها و مجوز استفاده را در
-[راهنمای KILID](kilid.md) ببینید. این قابلیت از نسخهٔ ۰٫۱۵٫۰ اضافه شده است.
+[راهنمای KILID](kilid.md) ببینید.
 
 ### اختیار معامله
 
-نام ستون‌ها، تفاوت نسخه‌های قدیمی و شیوهٔ تشخیص خطای منبع در [راهنمای اختیار معامله](options.md) آمده است. تغییر نام ستون‌های اختیار در نسخهٔ ۰٫۹٫۰ انجام شده و مختص ۰٫۱۳٫۰ نیست؛ [راهنمای مهاجرت](data-migration.md#legacy-options-api) را ببینید.
+نام ستون‌ها و شیوهٔ تشخیص خطای منبع در [راهنمای اختیار معامله](options.md) آمده است.
 
 برای دریافت زنجیرهٔ فعلی قراردادهای یک دارایی پایه:
 
@@ -162,14 +162,6 @@ physical_trades = get_all_ime_physical_trades(
 )
 ```
 
-### نهادهای مالی
-
-```python
-from fima.TSEInstitutions import get_all_institutions
-
-institutions = get_all_institutions()
-```
-
 ### بانک مرکزی ایران
 
 ```python
@@ -220,6 +212,16 @@ These APIs do not establish the separate CDC consumer's continuous-certificate
 coverage; copper salaf is not copper certificate history.
 
 ## Financial-institution directory
+
+`fima.TSEInstitutions` reads the Persian-language directory published by the
+CFI service.
+
+```python
+from fima.TSEInstitutions import get_all_institutions
+
+institutions = get_all_institutions()
+print(institutions["InstitutionName"].head())
+```
 
 `get_all_institutions()` takes no arguments and returns InstitutionName,
 classifications, contact/status metadata and string identifiers where supplied.

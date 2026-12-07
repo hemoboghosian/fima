@@ -1,11 +1,11 @@
-# Options data and migration
+# Options data
 
 [User guide](../README.md) | [Migration](data-migration.md#tsetmc-and-options) | [Data conventions](data-conventions.md)
 
 The public functions are exported from both `fima` and `fima.Options`.
-The 0.9.0 output migration predates 0.13.0: `Options.py` is identical in the
-0.9.0 through 0.13.0 release tags. Upgrading to 0.13.0 did not introduce another
-options column migration.
+Start with the [market watch or chain](#current-data-apis) for TSETMC quotes,
+[contract comparison](#contract-comparison) to compare premiums and strikes,
+or [expiration scenarios](#expiration-scenarios) to model gross payoff offline.
 
 ## Current data APIs
 

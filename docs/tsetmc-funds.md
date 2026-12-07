@@ -2,8 +2,10 @@
 
 [User guide](../README.md) | [Fund guide](funds.md) | [Migration](data-migration.md#funds)
 
-The normalized detail/nested keys below are published in fima 0.10.0.
-See [the breaking-key migration](data-migration.md#fima-0100-public-structured-keys).
+Use this source for TSETMC fund group snapshots and details. Start with
+`get_tsetmc_fund_types()` to find the group, then use the name or registration
+number from that group to retrieve details. Use the [Fipiran and fund website
+guide](funds.md) for the separate website NAV and asset allocation histories.
 
 ```python
 from fima import get_tsetmc_fund_types, get_tsetmc_funds, get_tsetmc_fund_details
