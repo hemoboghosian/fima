@@ -199,7 +199,7 @@ def test_market_cap_uses_official_close_and_share_count(monkeypatch):
         if url.endswith("/GetInstrumentInfo/123"):
             return response({"instrumentInfo": dict(identity, insCode="123")})
         assert url.endswith("/GetInstrumentHistory/123/20261017")
-        return response({"instrumentHistory": dict(identity, insCode="0", zTitad=10)})
+        return response({"instrumentHistory": dict(identity, insCode="0", dEven=20261017, zTitad=10)})
 
     monkeypatch.setattr(tse.requests, "get", get)
     result = tse.get_ticker_historical_market_caps("TEST", _max_workers=1)

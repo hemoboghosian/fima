@@ -384,9 +384,15 @@ def _fetch_shares_no_for_date(args):
     try:
         gdate = jd.date(*map(int, str(jdate).split('-'))).togregorian().isoformat().replace('-', '')
         url = f"https://cdn.tsetmc.com/api/Instrument/GetInstrumentHistory/{instrument_code}/{gdate}"
-        row = requests.get(url, timeout=15).json()['instrumentHistory']
-        shares = int(row['zTitad'])
-    except:
+        response = requests.get(url, timeout=15)
+        if not 200 <= response.status_code < 300:
+            return jdate, None
+        row = response.json()['instrumentHistory']
+        raw_shares = row['zTitad']
+        shares = int(raw_shares)
+    except (requests.RequestException, KeyError, TypeError, ValueError, OverflowError):
+        return jdate, None
+    if isinstance(raw_shares, bool) or shares <= 0 or (isinstance(raw_shares, float) and raw_shares != shares):
         return jdate, None
     source = f'share count for instrument {instrument_code!r} on {jdate}'
     # Instrument history can report a placeholder code alongside the actual instrument identifiers.
@@ -394,6 +400,9 @@ def _fetch_shares_no_for_date(args):
         _check_instrument_identity(row, 'insCode', instrument_code, source)
     for field in ('instrumentID', 'cIsin'):
         _check_instrument_identity(row, field, identity[field], source)
+    # TSETMC's dated snapshot normally omits dEven. Validate it when supplied.
+    if 'dEven' in row and str(row['dEven']) != gdate:
+        return jdate, None
     return jdate, shares
 
 
@@ -423,7 +432,9 @@ def get_ticker_historical_market_caps(ticker: str | None = None, _max_workers: i
     -----
     Missing or invalid selectors, ambiguous names and missing or contradictory
     identity fields raise ValueError. Historical share counts are checked
-    against the selected instrument's instrumentID and cIsin. See docs/tsetmc.md.
+    against the selected instrument's instrumentID and cIsin. TSETMC's snapshot
+    date is set by the request. When the response includes dEven, it must match
+    the requested Gregorian session. See docs/tsetmc.md.
     """
     ticker_instrument_code = _require_instrument_code(ticker, ticker_instrument_code)
     df = get_ticker_historical_data(ticker_instrument_code=ticker_instrument_code)[['ClosingPrice']]

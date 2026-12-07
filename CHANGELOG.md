@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Reject conflicting or invalid dates when TSETMC returns a date with its
+  historical share count. Preserve the official closing price and leave shares
+  and market cap missing for invalid counts and failed requests.
+
 ## 1.3.1 (2026-12-07)
 
 - Shorten the Persian README for GitHub and PyPI with install and upgrade
