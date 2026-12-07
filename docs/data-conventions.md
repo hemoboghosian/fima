@@ -79,7 +79,14 @@ Fund details and nested `Stats` keep their existing JSON scalar values/types;
 this focused key correction adds no date/dtype or calculation conversion there.
 TGJU pagination attrs use `Page`, `HasMore` and `SourceURL`.
 
-See [migration notes](data-migration.md) for the 0.10.0 structured keys and 0.9.0 schema/type changes.
+For historical schema changes, see the [migration guide](data-migration.md).
+
+The [Tehran Stock Exchange Database](tse.md) reports daily aggregates with
+inclusive Jalali bounds and unscaled Iranian rials. Use its own selectors.
+The [TSETMC archive](tsetmc.md#historical-traded-equities) identifies ordinary
+equities observed trading in a date window. Use TSETMC’s numeric
+`InstrumentCode` string for per-instrument price and market-cap histories. A
+dated list of all listed instruments requires separate listing records.
 
 KILID uses `JalaliMonth` (`YYYY-MM`) for monthly labels without fabricated daily
 dates. Histories retain native toman/USD/grams-of-18K-gold per-square-meter units
@@ -92,7 +99,7 @@ modification/coverage metadata stays separate from UTC `RetrievedAt` and actual
 table months, with explicit metadata warnings. See the [KILID guide](kilid.md)
 for the complete schemas, validation limits and unresolved data licensing.
 
-IMF WEO (0.16.0) uses annual `Period` strings (`YYYY`) and `Frequency="A"`,
+IMF WEO uses annual `Period` strings (`YYYY`) and `Frequency="A"`,
 without fabricated day/month labels or calendar alignment. `Value` retains
 native source units/scales and source nulls; omitted periods stay absent with
 explicit `Coverage` attrs. Country/region/group identifiers remain distinct,

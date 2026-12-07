@@ -2,7 +2,7 @@
 
 [شروع کار](../README.md) | [قرارداد داده‌ها](data-conventions.md)
 
-توابع زیر از `fima` و ماژول عمومی مربوط قابل واردسازی‌اند. امضاها ترتیب، آرگومان‌های الزامی، پیش‌فرض‌ها و مرز `*` برای آرگومان‌های صرفاً نام‌دار را نشان می‌دهند؛ نوع‌ها و توضیحات کامل در `help(fima.function)` و راهنمای هر منبع آمده‌اند. از import صریح استفاده کنید.
+توابع این مرجع از ماژول عمومی مربوط قابل واردسازی‌اند. توابع `TSE` از طریق خود ماژول و سایر توابع از `fima` هم در دسترس‌اند. امضاها ترتیب، آرگومان‌های الزامی، پیش‌فرض‌ها و مرز `*` برای آرگومان‌های صرفاً نام‌دار را نشان می‌دهند؛ نوع‌ها و توضیحات کامل در `help(fima.function)` و راهنمای هر منبع آمده‌اند. از import صریح استفاده کنید.
 
 ### Public API compatibility
 
@@ -28,20 +28,25 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 
 | کار | مسیر کشف |
 | --- | --- |
-| سهام / شاخص | `get_tickers` → `Ticker`/`InstrumentCode`؛ `get_indexes_status().index` → نام شاخص |
-| صندوق | `get_all_funds` → `FundName`؛ برای TSETMC: انواع → گروه → نام/شماره ثبت |
+| اعضای فعلی شاخص‌های منتخب | [TSETMC](tsetmc.md#کشف-و-انتخاب-ابزار) · `get_tickers()` → `Ticker` و `InstrumentCode` |
+| سهام معامله‌شده در یک بازه | [آرشیو TSETMC](tsetmc.md#historical-traded-equities) · `get_historical_tickers(start_date, end_date)` → `InstrumentCode` برای قیمت و ارزش بازار تاریخی |
+| شاخص‌های TSETMC | `get_indexes_status().index` → نام دقیق شاخص |
+| گزارش‌های پایگاه داده بورس تهران | [TSE](tse.md#select-an-industry-instrument-or-region) · `get_industries()` → `IndustryCode`، `get_instruments()` → `InstrumentCode`، `get_regions()` → `RegionCode` |
+| صندوق | [فیپیران](funds.md) · `get_all_funds()` → `FundName` برای وب‌سایت صندوق؛ [TSETMC](tsetmc-funds.md) · نوع → گروه → نام یا شمارهٔ ثبت |
 | اختیار | `download_all_underlying_assets` → `Ticker` → زنجیره → `CallTicker`/`PutTicker` |
 | TGJU | گروه‌ها → `get_tgju_instruments` → `Symbol` → مشخصات/تاریخچه |
 | IME | گزارش کوتاه → `ProducerName`، `ContractCode` یا `Symbol`/`Code`؛ مشخصات قرارداد برای واحد |
 | IFB | پاسخ بدون فیلتر برای طبقه‌بندی‌ها؛ `get_ifb_bond_yield_instruments()` برای شناسهٔ اوراق در تاریخچهٔ YTM |
 | CBI | نرخ‌های آخرین گزارش → `CurrencyCode`/`CurrencyName`؛ `get_cbi_currencies()` برای ارزهای تاریخی |
 | KILID | `get_kilid_areas` → `Area`؛ نام نمایشی شناسه نیست |
-| IMF | شاخص‌ها → `Indicator`؛ جغرافیاها → `Country`، با حفظ نوع کشور/منطقه/گروه |
+| کدال | `list_codal_report_types()` → نام نوع گزارش؛ `search_codal_filings()` → اطلاعیه برای دریافت |
+| داموداران | `get_damodaran_datasets()` → `Dataset`، `Region` و `Edition` |
+| رمزارز | `get_crypto_coins()` → `CoinID` |
+| IMF، بانک جهانی و OECD | فهرست شاخص‌های همان منبع → `Indicator`؛ فهرست جغرافیاها → `Country` |
 
 ## `fima.TSE`
 
-[پارامترها، واحدها، مثال‌ها و پوشش پایگاه داده بورس تهران](tse.md). Import the
-module with `from fima import TSE` and call its functions through `TSE`.
+توابع این بخش از طریق `fima.TSE` در دسترس‌اند. با `from fima import TSE` ماژول را وارد کنید و برای نمونه `TSE.get_market_trading(...)` را فراخوانی کنید. [پارامترها، واحدها، مثال‌ها و پوشش پایگاه داده بورس تهران](tse.md)
 
 | امضای تابع | کاربرد |
 | --- | --- |

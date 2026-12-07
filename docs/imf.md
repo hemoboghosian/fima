@@ -1,8 +1,7 @@
-# IMF annual WEO data (0.16.0)
+# IMF annual WEO data
 
 `fima.IMF` provides four pandas functions for the **selected annual World
-Economic Outlook indicators in the official IMF DataMapper v2**. It is available
-starting with fima 0.16.0.
+Economic Outlook indicators in the official IMF DataMapper v2**.
 No account or API key is needed for the tested DataMapper requests.
 
 ## Start with definitions and geographic identifiers

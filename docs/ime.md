@@ -1,8 +1,17 @@
 # IME historical market data
 
-Use explicit short Jalali intervals. Existing broad defaults are retained for
-compatibility and do not prove history since inception. The [source audit](ime-audit.md)
-explains API overlap and unresolved continuous-certificate filters.
+[Public API](api.md#fimaime) | [Data conventions](data-conventions.md) | [Source audit](ime-audit.md)
+
+`fima.IME` downloads published Iran Mercantile Exchange reports. Start with a
+short, explicit Jalali interval, then use the fields in that report to select
+a producer, contract, or instrument. Archive coverage varies by report.
+
+| Need | Report and selector |
+| --- | --- |
+| Physical or export trades | [Physical trades and producers](#physical-trades-and-producers) or [export history](#futures-and-export-report-histories), then select the exact `ProducerName` |
+| Derivatives | [Futures history](#futures-and-export-report-histories) or [option history](#option-contract-history) with an exact `ContractCode` |
+| Deposit certificates or parallel salaf | [Daily histories](#certificate-and-standard-parallel-salaf-histories), then select by `Symbol` or `Code` |
+| Legacy gold and silver certificates | [Supported CDC selectors and coverage](#legacy-gold-and-silver-cdc) |
 
 ## Futures and export report histories
 

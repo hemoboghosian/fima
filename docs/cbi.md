@@ -3,8 +3,10 @@
 [User guide](../README.md) | [Public API](api.md) | [Data conventions](data-conventions.md)
 
 `fima.CBI` provides official data from the Central Bank of the Islamic Republic
-of Iran: policy/interest rates, inflation, the normal exchange-rate dataset, and
-the separate electronic currency trading system (ETS) dataset.
+of Iran. Its online series cover policy and interest rates, inflation, normal
+exchange rates, and the separate electronic currency trading system (ETS).
+[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) use
+official local workbooks.
 
 ## Policy rates: `get_cbi_policy_rates()`
 
@@ -324,7 +326,7 @@ from fima import get_cbi_monetary_aggregates
 df = get_cbi_monetary_aggregates(
     start_period="1404-10",
     end_period="1404-12",
-    source_dir=r"E:\Dev\cbi-monetary-samples",
+    source_dir="cbi-workbooks",
 )
 print(df)
 print(df.attrs["MissingPeriods"])
@@ -332,7 +334,7 @@ print(df.attrs["MissingPeriods"])
 
 The same function is available from `fima.CBI`. Its signature is
 `get_cbi_monetary_aggregates(start_period=None, end_period=None, *, source_dir=None)`.
-Supply a directory containing user-downloaded official CBI monetary `.xls`
+Set `source_dir` to your directory of downloaded official CBI monetary `.xls`
 reports. Reading is nonrecursive and case-insensitive for the `.xls` suffix.
 Every XLS file must be a supported report; unrelated or malformed XLS files
 raise an error rather than being silently skipped. Other file types are ignored.

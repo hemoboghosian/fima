@@ -2,8 +2,16 @@
 
 [API](api.md) | [Data conventions](data-conventions.md) | [Source audit and priorities](ifb-audit.md)
 
-The seven additions documented here were introduced in **0.14.0**. Existing IFB
-functions and signatures are unchanged. Import each from `fima` or `fima.IFB`.
+`fima.IFB` retrieves published data from Iran Fara Bourse. Import the functions
+from `fima` or `fima.IFB`. Choose the series or report that matches your task.
+
+| Task | Start with |
+| --- | --- |
+| Market snapshot or market capitalization | [Market map](#metric-selected-market-map-snapshot), [aggregates](#aggregate-snapshots), or [symbol drill-down](#symbol-drill-down) |
+| Market capitalization over time | [Official historical market values](#official-historical-market-values) |
+| Debt and yields | [Bond YTM by instrument](#historical-bond-ytm), [fitted yield curves](#official-fitted-ytm-curves), or [bond snapshots](#legacy-bond-snapshots-and-rate-proxy) |
+| Market indices and sukuk trades | [Index and sukuk histories](#legacy-index-and-sukuk-histories) |
+| Official files or financing detail | [Statistical reports](#periodical-statistical-report-catalog) or [financing and crowdfunding catalogs](#legacy-catalogs) |
 
 ## Metric-selected market-map snapshot
 

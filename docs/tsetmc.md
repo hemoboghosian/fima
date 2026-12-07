@@ -1,15 +1,25 @@
 # راهنمای سهام و شاخص‌ها
 
-[User guide](../README.md)
+[شروع کار](../README.md) | [امضای توابع TSETMC](api.md#fimatsetmc) | [پایگاه داده بورس تهران](tse.md)
 
-برای دریافت فهرست نمادهای بورس و فرابورس یا تاریخچهٔ روزانه، از توابع زیر استفاده کنید:
+TSETMC قیمت و معاملات ابزارها، شاخص‌ها و دادهٔ سهامداران بورس و فرابورس را منتشر می‌کند. مسیر کشف ابزار به سؤال شما بستگی دارد.
+
+| نیاز | تابع یا راهنما |
+| --- | --- |
+| اعضای فعلی شاخص‌های منتخب | [`get_tickers()`](#کشف-و-انتخاب-ابزار) |
+| سهام عادی دارای معامله در بازهٔ تاریخی | [`get_historical_tickers(start_date, end_date)`](#historical-traded-equities) |
+| قیمت خام یا تعدیل‌شدهٔ یک ابزار | `get_ticker_historical_data()` و [راهنمای تعدیل قیمت](tsetmc-adjustment.md) |
+| شاخص‌ها و اجزای فعلی آن‌ها | [`get_indexes_status()` و توابع شاخص](#شاخصها-و-اجزا) |
+| داده‌های مشتری، سهامدار، ارزش بازار و معاملات درون‌روزی | [خروجی‌ها و محدودیت‌ها](#سایر-خروجیها-و-خطاهای-قدیمی) |
+
+برای دریافت قیمت روزانهٔ یک نماد:
 
 ```python
-from fima.TSETMC import get_ticker_historical_data, get_tickers
+from fima import get_ticker_historical_data
 
-tickers = get_tickers()
 history = get_ticker_historical_data(ticker="فملی")
-print(history[["ClosingPrice", "TradeVolume"]].head())
+if history is not None:
+    print(history.sort_index()[["ClosingPrice", "TradeVolume"]].tail())
 ```
 
 آرگومان‌های `tse` و `ifb` اختیاری‌اند و هر دو پیش‌فرض `True` دارند؛ `details` پیش‌فرض `False` دارد. فراخوانی بدون آرگومان با `get_tickers(True, True, False)` یکسان است. برای انتخاب یک بازار:
@@ -85,7 +95,7 @@ if not candidates.empty:
     client_types = get_ticker_historical_trades_client_type(ticker_instrument_code=code)
 ```
 
-آرگومان `ticker_instrument_code` فقط به‌صورت آرگومان کلیدی پذیرفته می‌شود و باید رشته‌ای غیرخالی از ارقام `0` تا `9` باشد. صفرهای ابتدایی بخشی از کدند. اگر هر دو آرگومان داده شوند، کد تعیین‌کننده است و نام جستجو یا با کد تطبیق داده نمی‌شود. بدون کد، یک نام دقیق و یکتا لازم است.
+در چهار تابع بالا، `ticker_instrument_code` آرگومان صرفاً نام‌دار است و باید رشته‌ای غیرخالی از ارقام `0` تا `9` باشد. صفرهای ابتدایی بخشی از کدند. اگر هر دو آرگومان داده شوند، کد تعیین‌کننده است و نام جستجو یا با کد تطبیق داده نمی‌شود. بدون کد، یک نام دقیق و یکتا لازم است.
 
 هویت ابزار و پوشش تاریخی منبع دو موضوع جداگانه‌اند. سه تابع تاریخچه از تاریخ‌های قیمت روزانه استفاده می‌کنند و کد هر ردیف قیمت را می‌سنجند. ردیف‌های نوع مشتری نیز با `insCode` سنجیده می‌شوند. برای سهامداران، `cIsin` اوراق، و برای تعداد سهام تاریخی، `instrumentID` و `cIsin` با مشخصات ابزار در TSETMC تطبیق داده می‌شوند. پاسخ تعداد سهام ممکن است مقدار جایگزین `0` را در `insCode` برگرداند. شناسهٔ اوراق ممکن است بین چند تابلوی همین اوراق مشترک باشد. در معاملات درون‌روزی، کد ردیف در صورت وجود بررسی می‌شود؛ ردیف‌هایی با `insCode` خالی شناسهٔ مستقلی برای تأیید ندارند. انتخاب کد به‌تنهایی دسترسی به جلسهٔ معاملاتی یا تاریخچهٔ کامل را تضمین نمی‌کند.
 
@@ -121,6 +131,8 @@ if equities["InstrumentCode"].eq(code).any():
 `start_date` and `end_date` are inclusive Jalali dates in `YYYY-MM-DD` or
 `YYYY/MM/DD` form. Use the same date twice for one session. Keyword-only
 `tse` and `ifb` default to `True` and select the exchange groups below.
+Use `tse=False` for IFB only or `ifb=False` for TSE only. Reversed dates or
+disabling both exchanges raise `ValueError`.
 The eligible identifiers have the full ordinary trading line suffix `0001`.
 Rights, funds, bonds, derivatives, housing-finance instruments and separate
 block, compensatory or major trade lines are outside that filter.
@@ -153,8 +165,9 @@ archive reports a different identifier or label for the same code. Sort order
 is by first observed date and code. Use `InstrumentCode.nunique()` for an
 instrument count.
 
-The function requests one market-wide archive response per calendar date with
-bounded concurrency and finite timeouts. It retries HTTP 502, 503 and 504 once
+Start with the shortest period that answers your question. The function requests
+one market-wide archive response per calendar date with bounded concurrency
+and finite timeouts. It retries HTTP 502, 503 and 504 once
 and checks each selected exchange's official total-index dates for missing
 equity sessions. Unresolved request failures, malformed data and detectable
 missing sessions abort the call. A valid archive

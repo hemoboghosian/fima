@@ -2,9 +2,9 @@
 
 [User guide](../README.md) | [API](api.md) | [Data conventions](data-conventions.md)
 
-Added in **0.15.0**. This module reads KILID's public, server-rendered aggregate tables at
-<https://kilid.com/house-prices>. It adds no dependency, paid-service requirement,
-import-time HTTP or recursive crawler.
+`fima.KILID` reads the [public housing tables from KILID](https://kilid.com/house-prices).
+Use the area catalog to find a location, then choose its monthly history,
+latest snapshot or comparison table.
 
 ## Financial meaning
 
