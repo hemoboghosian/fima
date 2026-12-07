@@ -76,7 +76,7 @@ compressed archive bytes across build environments or timestamps.
 
 ## Public API compatibility checks
 
-`test/fixtures/public_api_131.json` records the fima 1.3.1 compatibility baseline. Each
+`test/fixtures/public_api_132.json` records the fima 1.3.2 compatibility baseline. Each
 function is keyed by its primary provider path, with its defining module,
 root re-export flag, additional supported paths, ordered parameter names and
 kinds, defaults where present, and resolved type hints. The file also lists

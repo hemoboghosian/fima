@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.3.2 (2026-12-07)
 
-- Reject conflicting or invalid dates when TSETMC returns a date with its
-  historical share count. Preserve the official closing price and leave shares
-  and market cap missing for invalid counts and failed requests.
+- Validate `dEven` against the requested trading session when TSETMC includes it
+  in a historical share-count response. When TSETMC omits `dEven`, the snapshot
+  relies on the date in the request.
+- Reject invalid share counts and unsuccessful HTTP responses. Keep the official
+  unadjusted closing price and leave `NumberOfShares` and `MarketCap` missing
+  when the share count cannot be verified.
 
 ## 1.3.1 (2026-12-07)
 
