@@ -7,7 +7,7 @@
 ### Public API compatibility
 
 The functions and provider import paths listed here, along with
-`fima.codal.CodalRequestError`, form the compatibility baseline for fima 1.3.0.
+`fima.codal.CodalRequestError`, form the compatibility baseline for fima 1.3.1.
 A function imported through any of its listed paths is the same callable.
 Private helpers, implementation modules, incidental imports and provider
 configuration constants are outside this contract.
