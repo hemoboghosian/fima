@@ -1,13 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-07)
+
+### Historical equity discovery
 
 - Add `get_historical_tickers(start_date, end_date, *, tse=True, ifb=True)`
-  for ordinary equities observed trading in TSETMC's archive, including IFB
-  Base Market and SME groups. Preserve exact instrument codes and archive
-  labels, and verify archive coverage against index sessions. The 1395
-  comparison found 571 ordinary equities across 242 sessions, including 202
-  codes absent from the current selected index constituents.
+  for ordinary equities observed trading in TSETMC's archive. Coverage
+  includes TSE, IFB, IFB Base Market, and IFB SME Market. Using period
+  observations reduces survivorship bias in historical research.
+- The verified 1395 comparison found 571 ordinary equities across 242
+  trading sessions, including 202 codes absent from the current selected
+  index constituents returned by `get_tickers()`.
+- Preserve exact instrument codes, archive instrument IDs, and archive
+  labels. Pass the exact `InstrumentCode` to the existing price and
+  market-capitalization history functions.
+- The archive covers traded instruments. Suspended and non-trading listed
+  instruments require separate listing records. The daily archive has no
+  separate `cIsin` field or finer historical board classifications.
 
 ## 1.2.0 (2026-12-06)
 
