@@ -320,13 +320,16 @@ failures. CBI availability and historical coverage remain provider-controlled.
 
 ## Monetary aggregates: `get_cbi_monetary_aggregates()`
 
+Replace the sample Windows path below with the folder containing your
+downloaded CBI workbooks.
+
 ```python
 from fima import get_cbi_monetary_aggregates
 
 df = get_cbi_monetary_aggregates(
     start_period="1404-10",
     end_period="1404-12",
-    source_dir="cbi-workbooks",
+    source_dir=r"E:\Dev\cbi-monetary-samples",
 )
 print(df)
 print(df.attrs["MissingPeriods"])
