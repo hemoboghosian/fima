@@ -90,6 +90,17 @@ print(df[["ProductName", "PeriodBasis", "Metric", "Value", "Unit", "Scale"]].hea
 
 برای سهام، `get_tickers()` به‌طور پیش‌فرض هر دو بازار را انتخاب می‌کند و ستون‌های `Ticker` و `InstrumentCode` را می‌دهد. `get_tickers(ifb=False)` فقط بورس و `get_tickers(tse=False)` فقط فرابورس را انتخاب می‌کند. `get_tickers(details=True)` اطلاعات کدال را با یک درخواست جداگانه برای هر نماد اضافه می‌کند و می‌تواند به‌مراتب پرهزینه‌تر باشد. این فهرست اعضای شاخص‌های منتخب منبع است و همهٔ ابزارها را پوشش نمی‌دهد. برای شاخص‌ها، نام را از نمایهٔ `get_indexes_status()` انتخاب کنید. [فهرست کامل توابع](https://github.com/hemoboghosian/fima/blob/master/docs/api.md) امضا و راهنمای هر بخش را دارد.
 
+### سهام معامله‌شده در سال ۱۳۹۵
+
+```python
+from fima import get_historical_tickers
+
+equities = get_historical_tickers("1395-01-01", "1395-12-30")
+print(equities[["InstrumentCode", "Ticker", "Market", "MarketBoard"]].head())
+```
+
+این فهرست معاملات ثبت‌شدهٔ سهام عادی بورس تهران و فرابورس، از جمله بازار پایه و بازار شرکت‌های کوچک و متوسط، را در بازهٔ شمسی نشان می‌دهد. برای بررسی قیمت و ارزش بازار تاریخی، `InstrumentCode` را به‌عنوان `ticker_instrument_code` بفرستید. شرکت‌های بدون معامله در بازه ممکن است همچنان پذیرفته‌شده باشند. [پوشش، شناسه‌ها و نمونهٔ ارزش بازار](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc.md#historical-traded-equities)
+
 ### آمار روزانهٔ بورس تهران
 
 ```python

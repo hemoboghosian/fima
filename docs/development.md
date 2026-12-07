@@ -85,7 +85,10 @@ Type hints are compared by meaning across supported Python versions, and a
 defining module records provenance even when it is private.
 
 Review the baseline and API reference together for intentional additions or
-changes. Keep the 1.1.0, 1.0.0 and 0.16.0 inventories as historical compatibility evidence.
+changes. The candidate check adds `test/fixtures/public_api_unreleased.json`
+to the published 1.2.0 inventory. Keep published inventories as historical
+compatibility evidence and include accepted additions in the next release's
+versioned inventory.
 Run `python -m pytest test/test_public_api_baseline.py test/test_public_api_usability.py`
 for the current contract, historical compatibility, documentation and examples.
 Keep the independent financial and retrieval regressions when changing the API.

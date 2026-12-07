@@ -89,6 +89,114 @@ if not candidates.empty:
 
 هویت ابزار و پوشش تاریخی منبع دو موضوع جداگانه‌اند. سه تابع تاریخچه از تاریخ‌های قیمت روزانه استفاده می‌کنند و کد هر ردیف قیمت را می‌سنجند. ردیف‌های نوع مشتری نیز با `insCode` سنجیده می‌شوند. برای سهامداران، `cIsin` اوراق، و برای تعداد سهام تاریخی، `instrumentID` و `cIsin` با مشخصات ابزار در TSETMC تطبیق داده می‌شوند. پاسخ تعداد سهام ممکن است مقدار جایگزین `0` را در `insCode` برگرداند. شناسهٔ اوراق ممکن است بین چند تابلوی همین اوراق مشترک باشد. در معاملات درون‌روزی، کد ردیف در صورت وجود بررسی می‌شود؛ ردیف‌هایی با `insCode` خالی شناسهٔ مستقلی برای تأیید ندارند. انتخاب کد به‌تنهایی دسترسی به جلسهٔ معاملاتی یا تاریخچهٔ کامل را تضمین نمی‌کند.
 
+## Historical traded equities
+
+`get_tickers()` returns current members of selected TSE and IFB indices.
+Using those members to reconstruct an earlier market introduces survivorship
+bias because the sample omits instruments that traded then and later left the
+indices. `get_historical_tickers()` instead uses positive transaction counts
+from TSETMC's daily trading archive. A historical **listed** universe would
+also include suspended or otherwise non-trading instruments as of a given
+date. That requires effective listing and delisting records. The archive
+supplies trading observations, so absence on a date cannot establish delisting.
+
+```python
+from fima import (
+    get_historical_tickers,
+    get_ticker_historical_data,
+    get_ticker_historical_market_caps,
+)
+
+equities = get_historical_tickers("1395-01-01", "1395-12-30")
+print(equities.groupby(["Market", "MarketBoard"], dropna=False)["InstrumentCode"].nunique())
+
+code = "62716223221896257"
+if equities["InstrumentCode"].eq(code).any():
+    prices = get_ticker_historical_data(ticker_instrument_code=code)
+    caps = get_ticker_historical_market_caps(ticker_instrument_code=code)
+    print(prices.loc["1395-04-26", "ClosingPrice"])
+    print(caps.loc["1395-04-26", "MarketCap"])
+```
+
+`start_date` and `end_date` are inclusive Jalali dates in `YYYY-MM-DD` or
+`YYYY/MM/DD` form. Use the same date twice for one session. Keyword-only
+`tse` and `ifb` default to `True` and select the exchange groups below.
+The eligible identifiers have the full ordinary trading line suffix `0001`.
+Rights, funds, bonds, derivatives, housing-finance instruments and separate
+block, compensatory or major trade lines are outside that filter.
+
+| Archive `InstrumentID` prefix | `Market` | `MarketBoard` |
+| --- | --- | --- |
+| `IRO1` | `TSE` | Missing |
+| `IRO3` | `IFB` | Missing |
+| `IRO5` | `IFB` | `SME Market` |
+| `IRO7` | `IFB` | `Base Market` |
+
+These are the verified archive groups. Other trading lines, including
+separate negotiated-market identifiers, are outside this scope. The archive
+lacks date-effective first/second market, Base sub-board and board-transfer
+records. A dated TSETMC instrument history or exchange report can contain
+finer classifications, such as IFB Base's legacy and letter-board regimes.
+Current board metadata can differ from dated metadata.
+
+| Column | Meaning |
+| --- | --- |
+| `InstrumentCode` | Exact TSETMC `insCode` as a decimal string, suitable for `ticker_instrument_code`. |
+| `InstrumentID` | Exact TSETMC `instrumentID` published with the archive row. The distinct `cIsin` field is available in some per-instrument histories and absent from the daily archive. |
+| `Ticker`, `InstrumentName` | Archive labels as published. Their independent effective dates are unavailable. |
+| `Market`, `MarketBoard` | Exchange and verified broad board derived from the archive identifier. Finer board values remain missing. |
+| `FirstTradeJalaliDate`, `LastTradeJalaliDate` | Earliest and latest trades observed for the returned identity and label combination within the requested interval. Trading between those dates need not be continuous. |
+
+Every column has pandas string dtype, including on an empty result. The
+result keeps separate codes for identical tickers and separate rows when the
+archive reports a different identifier or label for the same code. Sort order
+is by first observed date and code. Use `InstrumentCode.nunique()` for an
+instrument count.
+
+The function requests one market-wide archive response per calendar date with
+bounded concurrency and finite timeouts. It retries HTTP 502, 503 and 504 once
+and checks each selected exchange's official total-index dates for missing
+equity sessions. Unresolved request failures, malformed data and detectable
+missing sessions abort the call. A valid archive
+day without eligible observations can be empty when the index series gives no
+session for that exchange. The archive supplies neither daily expected row
+counts nor a calendar for markets outside the index coverage. It can therefore
+omit instruments or sessions silently upstream, especially before index
+coverage. It normally reports `dEven=0` on these rows, so the requested date
+is the archive date. Coverage was verified for 1395.
+
+### Year 1395 source comparison
+
+The [daily archive](https://cdn.tsetmc.com/api/ClosingPrice/GetInstrmentsHistoryInDay/20170318)
+had 242 sessions with eligible trades from 1395-01-07 through 1395-12-28.
+The dates agreed with the [TSE trading report](https://www.tse.ir/tsedb/chart),
+the [TSE total index](https://cdn.tsetmc.com/api/Index/GetIndexB2History/32097828799138957),
+the [IFB total index](https://cdn.tsetmc.com/api/Index/GetIndexB2History/43685683301327984)
+and the [IFB market-value archive](https://ifb.ir/DataReporter/GroupByMarket.aspx).
+The [IFB annual trading report](https://ifb.ir/GetFiles/GetPeriodicalFile.aspx?id=14146&type=Excel&EnData=False)
+publishes exchange market sections, including Base and SME, and names the
+housing-finance lines separately.
+
+| Archive group | Traded InsCodes | Absent from current `get_tickers()` |
+| --- | ---: | ---: |
+| TSE | 326 | 29 |
+| IFB `IRO3` | 92 | 20 |
+| IFB Base Market | 151 | 151 |
+| IFB SME Market | 2 | 2 |
+| **Total** | **571** | **202** |
+
+The current comparison used 657 unique codes when checked on 2026-12-07.
+Matching only the final digit `1` also admits 35 `IRO3MSZ9…` housing-finance
+lines. That reproduces the reported 606 codes and 237 omissions.
+
+Price and capitalization checks used omitted TSE, IFB and Base Market
+codes. For example, `62716223221896257` traded on 1395-04-26 at an official
+close of 500 rials with 1,325,000,000 outstanding shares, for 662,500,000,000
+rials in capitalization. The existing caps reader uses the unadjusted official
+closing price and historical outstanding shares and keeps missing amounts
+missing. A sum over the instruments trading on a date can omit listed
+companies that had no trades that day.
+
 ## شاخص‌ها و اجزا
 
 ```python
