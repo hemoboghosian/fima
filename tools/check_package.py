@@ -40,15 +40,17 @@ def public_inventory(files, root=None):
     runtime = {n for n in files if n.startswith("fima/") and n.endswith(".py")}
     require(docs and runtime, "No tracked documentation or runtime sources found")
     require("fima/Codal.py" not in runtime, "Private Codal.py must not be tracked as runtime")
+    require("fima/_cbi_monetary_hybrid.py" not in runtime,
+            "The experimental CBI downloader must not be packaged")
     archive = set(files) & CBI_ARCHIVE
     if archive:
-        require(archive == CBI_ARCHIVE and root is not None, "CBI archive and permission manifest required together")
+        require(archive == CBI_ARCHIVE and root is not None, "CBI archive and provenance manifest required together")
         meta = json.loads((root / "fima/data/cbi_monetary.json").read_text(encoding="utf-8"))
-        permission = meta.get("RedistributionPermission") or {}
-        require(permission.get("Status") == "Granted" and bool(permission.get("Reference")),
-                "CBI archive is not cleared for public redistribution")
+        approval = meta.get("RedistributionApproval") or {}
+        require(approval.get("Status") == "MaintainerApproved" and bool(approval.get("Reference")),
+                "CBI archive has no recorded maintainer approval for bundling")
         digest = hashlib.sha256((root / "fima/data/cbi_monetary.csv").read_bytes()).hexdigest()
-        require(meta.get("SHA256") == digest, "CBI archive does not match the permission manifest checksum")
+        require(meta.get("SHA256") == digest, "CBI archive does not match the provenance manifest checksum")
     return docs, runtime | archive
 
 

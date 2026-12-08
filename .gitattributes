@@ -1,0 +1,2 @@
+# The CBI manifest checks the exact CSV bytes on every platform.
+fima/data/cbi_monetary.csv text eol=lf

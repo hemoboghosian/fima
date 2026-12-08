@@ -206,11 +206,6 @@ def test_invalid_period_bounds_fail_before_source_access(start, end):
         CBI.get_cbi_monetary_aggregates(start, end)
 
 
-def test_missing_no_argument_source_is_actionable_without_http():
-    with pytest.raises(RuntimeError, match='Supply source_dir'):
-        CBI.get_cbi_monetary_aggregates()
-
-
 def test_missing_empty_or_nondirectory_source(tmp_path):
     with pytest.raises(FileNotFoundError):
         CBI.get_cbi_monetary_aggregates(source_dir=tmp_path / 'missing')
@@ -379,35 +374,3 @@ def test_documented_example_uses_the_public_api(source, monkeypatch):
     namespace = {}
     exec(compile(example, 'docs/cbi.md', 'exec'), namespace)
     assert namespace['df'].JalaliMonth.tolist() == ['1404-10', '1404-11', '1404-12']
-
-
-def test_online_headline_check_keeps_balanced_supplementary_difference(source):
-    book = source.add(month=10)
-    summary = monetary._sheet(book, 'متغیرهای عمده')
-    r, c = monetary._find(summary, 'مانده')
-    cash, _ = monetary._find(summary, monetary._LABELS['CurrencyOutsideBanks'], start=r + 3)
-    sight, _ = monetary._find(summary, 'سپرده هاي ديداري', start=r + 3)
-    col = c + 2
-    summary.values[cash][col] += 1
-    summary.values[sight][col] -= 1
-    path = source.directory / 'report.xls'
-    with pytest.raises(ValueError, match='disagrees with summary table'):
-        monetary._parse_workbook(path, path.read_bytes(), '')
-    period, values, evidence = monetary._parse_workbook(path, path.read_bytes(), '', headline_only=True)[-1]
-    assert period == '1404-10' and values['Money'] == 40
-    assert set(evidence['SupplementaryDisagreements']) == {'CurrencyOutsideBanks', 'DemandDeposits'}
-
-    summary.values[sight][col] += 5
-    with pytest.raises(ValueError, match='accounting identity failed for Money'):
-        monetary._parse_workbook(path, path.read_bytes(), '', headline_only=True)
-
-
-def test_online_headline_conflict_is_never_guessed(source):
-    book = source.add(month=10)
-    summary = monetary._sheet(book, 'متغیرهای عمده')
-    r, c = monetary._find(summary, 'مانده')
-    stock, _ = monetary._find(summary, 'نقدينگي برحسب اجزاي تشکيل‌دهنده', start=r + 3)
-    summary.values[stock][c + 2] += 1
-    path = source.directory / 'report.xls'
-    with pytest.raises(ValueError, match='Liquidity disagrees with summary table'):
-        monetary._parse_workbook(path, path.read_bytes(), '', headline_only=True)

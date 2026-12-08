@@ -36,8 +36,8 @@ def get_cbi_monetary_aggregates(
         Directory of official BIFF8 .xls monetary reports (nonrecursive).
         All .xls files and their overlapping observations are validated before
         filtering. With no directory, read the verified historical snapshot
-        shipped with Fima, if available. Neither mode uses the network or an
-        update cache. An installation without the snapshot requires source_dir.
+        shipped with Fima. Both modes are offline. New observations are
+        included in package updates, not retrieved at runtime.
 
     Returns
     -------
@@ -61,7 +61,7 @@ def get_cbi_monetary_aggregates(
     OSError
         Missing/unreadable source directory or file.
     RuntimeError
-        source_dir is omitted and no verified archive is installed.
+        source_dir is omitted and the installed snapshot is missing.
     """
     if source_dir is not None:
         return _load_monetary(start_period, end_period, source_dir)

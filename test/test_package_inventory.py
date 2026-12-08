@@ -121,9 +121,9 @@ def test_cbi_archive_requires_pair_permission_and_checksum(source):
     (root / csv_path).parent.mkdir(exist_ok=True)
     (root / csv_path).write_bytes(b"synthetic test data\n")
     (root / manifest).write_text("{}", encoding="utf-8")
-    with pytest.raises(ValueError, match="not cleared"):
+    with pytest.raises(ValueError, match="no recorded maintainer approval"):
         gate.public_inventory(files, root)
-    meta = {"RedistributionPermission": {"Status": "Granted", "Reference": "synthetic testing only"}}
+    meta = {"RedistributionApproval": {"Status": "MaintainerApproved", "Reference": "synthetic testing only"}}
     (root / manifest).write_text(json.dumps(meta), encoding="utf-8")
     with pytest.raises(ValueError, match="checksum"):
         gate.public_inventory(files, root)
@@ -131,3 +131,10 @@ def test_cbi_archive_requires_pair_permission_and_checksum(source):
     (root / manifest).write_text(json.dumps(meta), encoding="utf-8")
     _, runtime = gate.public_inventory(files, root)
     assert {csv_path, manifest} <= runtime
+
+
+
+def test_experimental_cbi_module_cannot_be_packaged(source):
+    root, original = source
+    with pytest.raises(ValueError, match="experimental CBI downloader"):
+        gate.public_inventory(set(original) | {"fima/_cbi_monetary_hybrid.py"}, root)

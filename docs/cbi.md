@@ -5,8 +5,7 @@
 `fima.CBI` provides official data from the Central Bank of the Islamic Republic
 of Iran. Its online series cover policy and interest rates, inflation, normal
 exchange rates, and the separate electronic currency trading system (ETS).
-[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) use
-official local workbooks.
+[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks.
 
 ## Policy rates: `get_cbi_policy_rates()`
 
@@ -343,7 +342,7 @@ Every XLS file must be a supported report; unrelated or malformed XLS files
 raise an error rather than being silently skipped. Other file types are ignored.
 The function uses the existing `xlrd` dependency and executes no macros or VBA.
 
-In a Fima build that ships a cleared snapshot, read the historical data offline:
+Without a directory, Fima reads the bundled historical snapshot offline:
 
 ```python
 from fima import CBI
@@ -352,9 +351,9 @@ df = CBI.get_cbi_monetary_aggregates()
 print(df.attrs["SourceCoverageEnd"], df.attrs["MissingPeriods"])
 ```
 
-**Release status.** Redistribution of the extracted CBI archive is not yet
-cleared. Installations without the archive still require `source_dir`. Omitting it raises
-an actionable `RuntimeError` without attempting network access.
+No internet access, configuration, or separate download is needed after
+installing Fima. For your own reports, `source_dir` uses the local reader
+instead of combining those workbooks with the snapshot.
 
 ### Values and periods
 
@@ -386,10 +385,9 @@ The five locally validated reports contain **13 distinct periods**: year-ends
 **three consecutive months in 1404, 1404-10 through 1404-12**, are established.
 The same three-month sequences are present as comparatives for 1402 and 1403.
 Year-end columns do not establish all intervening months. The example above
-returns three rows when those sample reports are present; the library ships
-none of these observations.
+returns three rows when those sample reports are present.
 
-### Validation, revisions and provenance
+### Local workbook validation, revisions and provenance
 
 Parsing uses internal headings, Persian/Arabic letter and digit normalization,
 merged stock groups, metric labels and year/month headers. It supports the two
@@ -442,27 +440,27 @@ corrupt content, failed units/headers/identities and unresolved revisions raise
 
 ### Historical snapshot
 
-Historical files are reviewed offline with original report hashes, period and
-publication context, native units, printed precision, table/cell references,
-and source vintages. The normalized package resource is a small CSV with a
-checksum and provenance manifest. No CBI PDF, workbook, or extracted series
-is bundled without verified redistribution rights. The package check requires
-the resource pair and recorded clearance. Committed tests use synthetic data.
+Fima 1.4.0 includes **75 verified observations** from **1375-12 through
+1405-06**. The snapshot contains one year-end observation for every year from
+1375 through 1404, all twelve months of 1404, and Mordad and Shahrivar 1405.
+Older monthly observations are sparse, and 1405-01 through 1405-04 are absent.
+Missing periods are not interpolated.
 
-The default call reads only the installed historical resource. It does not
-inspect the experimental update cache, initiate an HTTP request, or require
-environment settings. Its coverage is fixed by the installed snapshot.
+Source: **Central Bank of the Islamic Republic of Iran (CBI)**. The figures
+were extracted from CBI's Annual Reviews, Economic Trends, and Selected Economic
+Indicators reports. No original PDF or workbook is bundled. Each row's
+`df.attrs["Provenance"][period]["Historical"]` identifies the available
+sources, report periods, locations, and vintages, including competing values
+where needed to explain a revision or a conflicting reported figure. The
+Mordad and Shahrivar headline decisions preserve the evidence from the separate
+CBI monetary developments notes and banking tables.
+
+- [CBI Economic Trends catalog](https://www.cbi.ir/category/EconomicTrends_fa.aspx)
+- [CBI 1405 monetary and banking catalog](https://cbi.ir/simplelist/35919.aspx)
+- [Mordad reports](https://www.cbi.ir/simplelist/36730.aspx) and [Shahrivar reports](https://cbi.ir/simplelist/37351.aspx)
+
 `ArchiveCoverageEnd` and `SourceCoverageEnd` identify the last verified period
-in that snapshot, while `CoverageEnd` identifies the last period returned
-after filtering. `UpdateStatus="NotChecked"` and `LastCheckedAt=None` mean no
-freshness check was made. Missing periods stay missing. Reviewed vintages and
-headline discrepancies remain in `Provenance`. Monetary base is not included.
-
-### Experimental updater
-
-The updater is private and is never invoked by the public API, even when a
-snapshot is bundled. It is not a supported way to obtain current data. Its
-catalog traversal and workbook validation have deterministic tests, but a
-successful live workbook download has not been demonstrated. Experimental
-cache contents and refresh failures cannot change the user-facing historical
-snapshot or the existing `source_dir` behavior.
+in the snapshot. `CoverageEnd` identifies the last period returned after
+filtering. `UpdateStatus="NotChecked"` and `LastCheckedAt=None` mean no freshness
+check was made. Monetary base is not included. **New observations require a
+Fima package update**. Calls do not download data or check for newer reports.

@@ -168,7 +168,7 @@ def _notes(book):
             if isinstance(value, str) and re.match(r'^[0-9]+-[^\W\d_]', _text(value))]
 
 
-def _read(book, path, digest, ingested, *, headline_only=False):
+def _read(book, path, digest, ingested):
     primary = _sheet(book, 'ارقام عمده')
     summary = _sheet(book, 'متغیرهای عمده')
     banking = _sheet(book, 'سيستم بانكى')
@@ -224,16 +224,11 @@ def _read(book, path, digest, ingested, *, headline_only=False):
             'IngestedAt': ingested, 'Notes': notes,
             'Values': {key: float(value) for key, value in values.items()},
         }))
-    disagreements = _summary_checks(summary, report, {p: v for p, v, _ in records},
-                                    headline_only=headline_only)
-    for period, _, source in records:
-        if period in disagreements:
-            source['SupplementaryDisagreements'] = disagreements[period]
+    _summary_checks(summary, report, dict((p, v) for p, v, _ in records))
     return records
 
 
-def _summary_checks(sheet, report, records, *, headline_only=False):
-    disagreements = {}
+def _summary_checks(sheet, report, records):
     # Summary stock group has three columns; its older month-header zeros are
     # permitted only for verified Esfand reports, never interpreted as dates.
     r, c = _find(sheet, 'مانده')
@@ -259,42 +254,12 @@ def _summary_checks(sheet, report, records, *, headline_only=False):
         m = sheet.cell_value(r + 1, col)
         if not (month == 12 and m == 0) and _MONTHS.get(_text(m)) != int(period[5:]):
             raise ValueError('Summary month disagrees with report period')
-        summary = {key: _number(sheet, row, col) for key, row in rows.items()}
-        for key, value in summary.items():
-            if value != records[period][key]:
-                if not headline_only or key in _COLUMNS[1:]:
-                    raise ValueError(f'{period}: {key} disagrees with summary table')
-                disagreements.setdefault(period, {})[key] = {
-                    'Summary': str(value), 'Detailed': str(records[period][key])}
+        for key, row in rows.items():
+            if _number(sheet, row, col) != records[period][key]:
+                raise ValueError(f'{period}: {key} disagrees with summary table')
         maturities = {f'Term{i}': _number(sheet, row, col) for i, row in enumerate(maturity_rows)}
-        if headline_only:
-            _identity(summary, 'Liquidity', ['Money', 'QuasiMoney'], period)
-            _identity(summary, 'Money', ['CurrencyOutsideBanks', 'DemandDeposits'], period)
-            _identity(summary | maturities, 'QuasiMoney', ['Savings', 'ShortTerm',
-                      'Miscellaneous', *maturities], period)
-            if sum(maturities.values()) != records[period]['LongTerm']:
-                disagreements.setdefault(period, {})['LongTerm'] = {
-                    'Summary': str(sum(maturities.values())), 'Detailed': str(records[period]['LongTerm'])}
-        else:
-            _identity({'LongTerm': records[period]['LongTerm'], **maturities},
-                      'LongTerm', list(maturities), period)
-    return disagreements
-
-
-def _parse_workbook(path, content, ingested, *, headline_only=False):
-    book = None
-    try:
-        book = xlrd.open_workbook(file_contents=content, formatting_info=True)
-        if book.biff_version != 80:
-            raise ValueError('Only the validated BIFF8 .xls report format is supported')
-        records = _read(book, path, hashlib.sha256(content).hexdigest(), ingested,
-                        headline_only=headline_only)
-    except (xlrd.XLRDError, CompDocError, ValueError, IndexError, struct.error, InvalidOperation) as exc:
-        raise ValueError(f'Invalid CBI monetary workbook {path.name}: {exc}') from exc
-    finally:
-        if book is not None:
-            book.release_resources()
-    return records
+        _identity({'LongTerm': records[period]['LongTerm'], **maturities},
+                  'LongTerm', list(maturities), period)
 
 
 def load(start_period, end_period, source_dir):
@@ -322,7 +287,17 @@ def load(start_period, end_period, source_dir):
     ingested = dt.datetime.now(dt.timezone.utc).isoformat()
     for path in paths:
         content = path.read_bytes()
-        records = _parse_workbook(path, content, ingested)
+        book = None
+        try:
+            book = xlrd.open_workbook(file_contents=content, formatting_info=True)
+            if book.biff_version != 80:
+                raise ValueError('Only the validated BIFF8 .xls report format is supported')
+            records = _read(book, path, hashlib.sha256(content).hexdigest(), ingested)
+        except (xlrd.XLRDError, CompDocError, ValueError, IndexError, struct.error, InvalidOperation) as exc:
+            raise ValueError(f'Invalid CBI monetary workbook {path.name}: {exc}') from exc
+        finally:
+            if book is not None:
+                book.release_resources()
         for period, values, source in records:
             if period in observations and values != observations[period]:
                 key = next(k for k in values if values[k] != observations[period][k])
