@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- Bundle 75 verified Central Bank of Iran observations of liquidity, money,
+  and quasi-money from 1375-12 through 1405-06. Read the snapshot offline with
+  `CBI.get_cbi_monetary_aggregates()`. Dates are Jalali period ends and stocks
+  are in trillion Iranian rials. Earlier monthly coverage is sparse.
+- Retain coverage gaps, report/vintage provenance, and the existing
+  `source_dir` workbook reader and function signature. New observations
+  require a package update. No live updater or original reports are shipped.
+  [CBI guide and source references](docs/cbi.md#historical-snapshot)
+
 ## 1.3.2 (2026-12-07)
 
 - Validate `dEven` against the requested trading session when TSETMC includes it

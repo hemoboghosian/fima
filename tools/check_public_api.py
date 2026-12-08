@@ -3,8 +3,10 @@
 import argparse
 import builtins
 from contextlib import ExitStack
+import csv
+import hashlib
 import http.client
-from importlib import import_module, metadata
+from importlib import import_module, metadata, resources, util
 import inspect
 import json
 from pathlib import Path
@@ -17,7 +19,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_132.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_140.json"
 
 
 def load_baseline():
@@ -225,6 +227,38 @@ def validate_wheel(root, expected_version):
             f"Unexpected development status: {development_status!r}")
 
 
+def validate_cbi_archive(root, expected):
+    """Call the installed no-argument API with HTTP and networking blocked."""
+    import requests
+
+    require(util.find_spec("fima._cbi_monetary_hybrid") is None,
+            "The experimental CBI downloader was installed")
+    with ExitStack() as stack:
+        for obj, field in ((requests.Session, "request"), (socket.socket, "connect"),
+                           (socket.socket, "connect_ex"), (socket, "getaddrinfo")):
+            stack.enter_context(patch.object(obj, field, side_effect=AssertionError(
+                "The installed CBI monetary function must not access the network")))
+        df = root.CBI.get_cbi_monetary_aggregates()
+    path = resources.files("fima").joinpath("data", "cbi_monetary.csv")
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected["csv_sha256"], "Unexpected bundled CBI CSV")
+    rows = list(csv.DictReader(raw.decode("utf-8").splitlines()))
+    require(len(df) == len(rows) == expected["row_count"], "Unexpected CBI monetary row count")
+    require(df["JalaliMonth"].tolist() == [row["JalaliMonth"] for row in rows],
+            "Installed CBI dates do not match the shipped snapshot")
+    for stock in ("Liquidity", "Money", "QuasiMoney"):
+        require(df[stock].tolist() == [float(row[stock]) for row in rows],
+                f"Installed CBI {stock} does not match the shipped snapshot")
+    require(df.attrs["Unit"] == "TrillionRials" and df.attrs["SourceMode"] == "HistoricalArchive"
+            and df.attrs["CoverageStart"] == expected["coverage_start"]
+            and df.attrs["CoverageEnd"] == expected["coverage_end"],
+            "Unexpected installed CBI unit or coverage")
+    require(len(df.attrs["Provenance"]) == len(df) and df.attrs["UpdateStatus"] == "NotChecked",
+            "Installed CBI provenance or offline status is missing")
+    print(f"Verified all {len(df)} bundled CBI monetary observations offline "
+          f"through {df.attrs['CoverageEnd']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel-version", required=True, help="Expected installed distribution version")
@@ -234,6 +268,7 @@ def main():
             f"API baseline {snapshot['api_version']} does not match wheel version {args.wheel_version}")
     root = validate_imports(snapshot)
     validate_wheel(root, args.wheel_version)
+    validate_cbi_archive(root, snapshot["cbi_monetary"])
     print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "
           f"verified {len(snapshot['functions'])} functions, "
           f"{len(snapshot['exceptions'])} exceptions, {len(public_paths(snapshot))} symbol paths and "

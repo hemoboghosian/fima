@@ -105,3 +105,36 @@ def test_wheel_inventory_and_source_bytes(tmp_path, source):
     write({"fima/__init__.py": b"changed"})
     with pytest.raises(ValueError, match="Changed wheel bytes"):
         gate.check_wheel(wheel, root, runtime)
+
+
+def test_cbi_archive_requires_pair_permission_and_checksum(source):
+    import hashlib
+    import json
+
+    root, original = source
+    csv_path = "fima/data/cbi_monetary.csv"
+    manifest = "fima/data/cbi_monetary.json"
+    files = set(original) | {csv_path}
+    with pytest.raises(ValueError, match="required together"):
+        gate.public_inventory(files, root)
+    files.add(manifest)
+    (root / csv_path).parent.mkdir(exist_ok=True)
+    (root / csv_path).write_bytes(b"synthetic test data\n")
+    (root / manifest).write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="no recorded maintainer approval"):
+        gate.public_inventory(files, root)
+    meta = {"RedistributionApproval": {"Status": "MaintainerApproved", "Reference": "synthetic testing only"}}
+    (root / manifest).write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="checksum"):
+        gate.public_inventory(files, root)
+    meta["SHA256"] = hashlib.sha256((root / csv_path).read_bytes()).hexdigest()
+    (root / manifest).write_text(json.dumps(meta), encoding="utf-8")
+    _, runtime = gate.public_inventory(files, root)
+    assert {csv_path, manifest} <= runtime
+
+
+
+def test_experimental_cbi_module_cannot_be_packaged(source):
+    root, original = source
+    with pytest.raises(ValueError, match="experimental CBI downloader"):
+        gate.public_inventory(set(original) | {"fima/_cbi_monetary_hybrid.py"}, root)

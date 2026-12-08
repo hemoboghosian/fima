@@ -34,6 +34,20 @@ if history is not None:
 - برای ساخت نمونهٔ تاریخی، `get_historical_tickers("1395-01-01", "1395-12-30")` سهام عادی دارای معامله در بازه را پیدا می‌کند. برای دریافت تاریخچهٔ قیمت یا ارزش بازار هر ابزار، `InstrumentCode` را به‌عنوان `ticker_instrument_code` بفرستید. ساخت فهرست کامل سهام پذیرفته‌شده به سوابق پذیرش هم نیاز دارد. [نمونه و حدود پوشش](https://github.com/hemoboghosian/fima/blob/master/docs/tsetmc.md#historical-traded-equities)
 - برای آمار روزانهٔ بورس تهران، مانند ارزش و حجم معاملات کل بازار، ماژول را با `from fima import TSE` وارد کنید و برای نمونه `TSE.get_market_trading("1405-09-01", "1405-09-11")` را فراخوانی کنید. [مثال و انتخاب گزارش](https://github.com/hemoboghosian/fima/blob/master/docs/tse.md)
 
+### تاریخچهٔ نقدینگی، پول و شبه‌پول
+
+```python
+from fima import CBI
+
+df = CBI.get_cbi_monetary_aggregates()
+```
+
+فیما ۷۵ مشاهدهٔ تأییدشده از آمار بانک مرکزی ایران، از اسفند ۱۳۷۵ (`1375-12`)
+تا شهریور ۱۴۰۵ (`1405-06`)، را بدون اینترنت یا فایل جداگانه برمی‌گرداند.
+مقادیر به هزار میلیارد ریال‌اند. پوشش ماهانهٔ سال‌های قدیمی پراکنده است.
+منابع و دوره‌های مفقود در `df.attrs` ثبت شده‌اند. مشاهده‌های جدید فقط با
+به‌روزرسانی بسته اضافه می‌شوند. [راهنمای بانک مرکزی و منابع داده](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md)
+
 ## منابع و راهنماها
 
 | منبع | داده‌ها |
@@ -45,7 +59,7 @@ if history is not None:
 | [اختیار معامله](https://github.com/hemoboghosian/fima/blob/master/docs/options.md) | زنجیره، تاریخچه، مقایسهٔ قراردادها، سناریوی سررسید و قیمت‌گذاری |
 | [فرابورس ایران (IFB)](https://github.com/hemoboghosian/fima/blob/master/docs/ifb.md) | اوراق بدهی، بازده، شاخص‌ها، تأمین مالی و ارزش بازار |
 | [بورس کالای ایران (IME)](https://github.com/hemoboghosian/fima/blob/master/docs/ime.md) | گزارش معاملات فیزیکی، صادراتی، آتی، اختیار، گواهی سپرده و سلف |
-| [بانک مرکزی ایران (CBI)](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md) | نرخ سیاستی، تورم و نرخ ارز آنلاین، و کل‌های پولی از فایل‌های رسمی محلی |
+| [بانک مرکزی ایران (CBI)](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md) | نرخ سیاستی، تورم و نرخ ارز آنلاین، و تاریخچهٔ آفلاین کل‌های پولی بانک مرکزی |
 | [کدال](https://github.com/hemoboghosian/fima/blob/master/docs/codal.md) | جست‌وجو، دریافت و خواندن فایل ذخیره‌شدهٔ گزارش‌ها و صورت‌های مالی |
 | [KILID](https://github.com/hemoboghosian/fima/blob/master/docs/kilid.md) | میانهٔ قیمت پیشنهادی آگهی آپارتمان و مقایسهٔ مناطق |
 | [داموداران](https://github.com/hemoboghosian/fima/blob/master/docs/damodaran.md) | صرف ریسک کشور، بتای صنعت و هزینهٔ سرمایه در نسخه‌های تأییدشده |

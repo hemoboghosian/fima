@@ -5,6 +5,8 @@ Only the standard library and the existing ``build`` frontend are needed.
 """
 
 import argparse
+import hashlib
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -18,6 +20,7 @@ import zipfile
 
 ROOT_FILES = {"README.md", "CHANGELOG.md", "LICENSE", "MANIFEST.in", "pyproject.toml"}
 EGG_FILES = {"PKG-INFO", "SOURCES.txt", "dependency_links.txt", "requires.txt", "top_level.txt"}
+CBI_ARCHIVE = {"fima/data/cbi_monetary.csv", "fima/data/cbi_monetary.json"}
 WHEEL_METADATA = {"METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE"}
 
 
@@ -31,13 +34,24 @@ def tracked_files(root):
     return {name for name in result.decode("utf-8").split("\0") if name}
 
 
-def public_inventory(files):
+def public_inventory(files, root=None):
     """The docs tree is reserved for public Markdown; runtime is one package."""
     docs = {n for n in files if n.startswith("docs/") and n.endswith(".md")}
     runtime = {n for n in files if n.startswith("fima/") and n.endswith(".py")}
     require(docs and runtime, "No tracked documentation or runtime sources found")
     require("fima/Codal.py" not in runtime, "Private Codal.py must not be tracked as runtime")
-    return docs, runtime
+    require("fima/_cbi_monetary_hybrid.py" not in runtime,
+            "The experimental CBI downloader must not be packaged")
+    archive = set(files) & CBI_ARCHIVE
+    if archive:
+        require(archive == CBI_ARCHIVE and root is not None, "CBI archive and provenance manifest required together")
+        meta = json.loads((root / "fima/data/cbi_monetary.json").read_text(encoding="utf-8"))
+        approval = meta.get("RedistributionApproval") or {}
+        require(approval.get("Status") == "MaintainerApproved" and bool(approval.get("Reference")),
+                "CBI archive has no recorded maintainer approval for bundling")
+        digest = hashlib.sha256((root / "fima/data/cbi_monetary.csv").read_bytes()).hexdigest()
+        require(meta.get("SHA256") == digest, "CBI archive does not match the provenance manifest checksum")
+    return docs, runtime | archive
 
 
 def check_links(root, docs):
@@ -140,7 +154,7 @@ def main():
     output = args.output_dir.resolve()
     require(not output.exists() or not any(output.iterdir()), "Output directory must be empty")
     files = tracked_files(root)
-    docs, runtime = public_inventory(files)
+    docs, runtime = public_inventory(files, root)
     with tempfile.TemporaryDirectory(prefix="fima-package-") as temporary:
         work = Path(temporary)
         source = work / "source"

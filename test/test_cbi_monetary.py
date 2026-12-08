@@ -206,11 +206,6 @@ def test_invalid_period_bounds_fail_before_source_access(start, end):
         CBI.get_cbi_monetary_aggregates(start, end)
 
 
-def test_missing_no_argument_source_is_actionable_without_http():
-    with pytest.raises(RuntimeError, match='Supply source_dir'):
-        CBI.get_cbi_monetary_aggregates()
-
-
 def test_missing_empty_or_nondirectory_source(tmp_path):
     with pytest.raises(FileNotFoundError):
         CBI.get_cbi_monetary_aggregates(source_dir=tmp_path / 'missing')
