@@ -343,19 +343,17 @@ Every XLS file must be a supported report; unrelated or malformed XLS files
 raise an error rather than being silently skipped. Other file types are ignored.
 The function uses the existing `xlrd` dependency and executes no macros or VBA.
 
-With a rights-cleared archive installed, the same API can be used without a
-directory:
+In a Fima build that ships a cleared snapshot, read the historical data offline:
 
 ```python
 from fima import CBI
 
 df = CBI.get_cbi_monetary_aggregates()
-print(df.attrs["SourceCoverageEnd"], df.attrs["UpdateStatus"])
+print(df.attrs["SourceCoverageEnd"], df.attrs["MissingPeriods"])
 ```
 
-**Release status.** CBI's archive is not yet cleared for public redistribution,
-and a verified live download has not been demonstrated from this environment.
-Installations without the archive still require `source_dir`. Omitting it raises
+**Release status.** Redistribution of the extracted CBI archive is not yet
+cleared. Installations without the archive still require `source_dir`. Omitting it raises
 an actionable `RuntimeError` without attempting network access.
 
 ### Values and periods
@@ -442,37 +440,29 @@ Directory/file access failures raise `OSError` subclasses; no XLS reports,
 corrupt content, failed units/headers/identities and unresolved revisions raise
 `ValueError` with source context. No input file is modified.
 
-### Historical backfill and incremental updates
+### Historical snapshot
 
 Historical files are reviewed offline with original report hashes, period and
 publication context, native units, printed precision, table/cell references,
 and source vintages. The normalized package resource is a small CSV with a
 checksum and provenance manifest. No CBI PDF, workbook, or extracted series
 is bundled without verified redistribution rights. The package check requires
-the resource pair and recorded permission. Committed tests use synthetic data.
+the resource pair and recorded clearance. Committed tests use synthetic data.
 
-In archive mode, recent requests check the public monetary report catalog at
-most once per day per cutoff. The updater follows recognized public CBI links
-over verified HTTPS and validates one BIFF8 report per check. It waits at least
-21 seconds after one request completes before initiating the next, including
-redirects. This is Fima's pacing, not a confirmed CBI rule. Access denials
-(including HTML refusal pages with HTTP 200) stop the check, and Fima defers
-requests at least until any valid Retry-After time. It does not automate a
-browser, reuse browser state, or route around access controls.
+The default call reads only the installed historical resource. It does not
+inspect the experimental update cache, initiate an HTTP request, or require
+environment settings. Its coverage is fixed by the installed snapshot.
+`ArchiveCoverageEnd` and `SourceCoverageEnd` identify the last verified period
+in that snapshot, while `CoverageEnd` identifies the last period returned
+after filtering. `UpdateStatus="NotChecked"` and `LastCheckedAt=None` mean no
+freshness check was made. Missing periods stay missing. Reviewed vintages and
+headline discrepancies remain in `Provenance`. Monetary base is not included.
 
-Accepted original reports are cached by file hash in the user cache directory.
-Unknown layouts, invalid identities and conflicting headline sheets are not
-ingested automatically. Agreeing headline stocks can be retained when only a
-supplementary component differs and both ledgers reconcile. Earlier
-comparatives do not automatically fill unverified gaps. Changed overlapping
-headline readings are recorded in `RevisionConflicts`, with the accepted
-vintage unchanged. The archive's reviewed Mordad and Shahrivar 1405 decisions
-retain the separate official evidence and both candidate figures in provenance.
-The legacy `source_dir` behavior and validation are unchanged.
+### Experimental updater
 
-If a refresh fails, the result warns with the verified source coverage end.
-Use `UpdateStatus`, `UpdateError`, `LastCheckedAt`, `ArchiveCoverageEnd`,
-`SourceCoverageEnd`, and `CoverageEnd` to distinguish a check, the archive
-boundary, and the periods actually returned. An update check is not a
-guarantee that the provider has published a current observation. Missing dates
-remain absent. Monetary base is not included.
+The updater is private and is never invoked by the public API, even when a
+snapshot is bundled. It is not a supported way to obtain current data. Its
+catalog traversal and workbook validation have deterministic tests, but a
+successful live workbook download has not been demonstrated. Experimental
+cache contents and refresh failures cannot change the user-facing historical
+snapshot or the existing `source_dir` behavior.

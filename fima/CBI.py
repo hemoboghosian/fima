@@ -35,9 +35,9 @@ def get_cbi_monetary_aggregates(
     source_dir : str, pathlib.Path or None, keyword-only
         Directory of official BIFF8 .xls monetary reports (nonrecursive).
         All .xls files and their overlapping observations are validated before
-        filtering. With no directory, use the verified archive and check
-        for official updates when eligible. An empty installation without a
-        verified archive requires source_dir.
+        filtering. With no directory, read the verified historical snapshot
+        shipped with Fima, if available. Neither mode uses the network or an
+        update cache. An installation without the snapshot requires source_dir.
 
     Returns
     -------
@@ -49,9 +49,8 @@ def get_cbi_monetary_aggregates(
         MissingPeriods and CoverageComplete. Gaps include absent months inside
         explicit bounds; sparse coverage is returned explicitly, never filled.
         A valid filter matching no observations returns a typed empty table.
-        Hybrid results also record UpdateStatus, LastCheckedAt and revision
-        conflicts. A failed refresh warns and retains the most recent verified
-        stocks, without claiming they are current.
+        Archive results report their fixed source coverage and do not claim
+        to be current. UpdateStatus is NotChecked and LastCheckedAt is None.
 
     Raises
     ------
@@ -66,7 +65,7 @@ def get_cbi_monetary_aggregates(
     """
     if source_dir is not None:
         return _load_monetary(start_period, end_period, source_dir)
-    from ._cbi_monetary_hybrid import load
+    from ._cbi_monetary_archive import load
     return load(start_period, end_period)
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"

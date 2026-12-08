@@ -1,10 +1,7 @@
-"""CBI monetary archive and bounded refresh. The local XLS API is independent."""
-import csv
+"""Private, experimental CBI refresh. Never called by the public historical API."""
 import datetime as dt
 from decimal import Decimal
 import hashlib
-from importlib.resources import files
-import io
 import json
 import os
 from pathlib import Path
@@ -18,10 +15,10 @@ import warnings
 
 from bs4 import BeautifulSoup
 import jdatetime
-import pandas as pd
 import requests
 
 from . import _cbi_monetary as m
+from . import _cbi_monetary_archive as archive
 
 _YEAR_INDEX = "https://cbi.ir/category/2692.aspx"
 _SEED = {1405: "https://cbi.ir/simplelist/35919.aspx"}
@@ -171,47 +168,11 @@ def _download(session, known, archive_end, end):
     return period, base, raw
 
 
-def _archive():
-    path = os.environ.get("FIMA_CBI_MONETARY_ARCHIVE")
-    root = Path(path) if path else files("fima").joinpath("data")
-    path_csv = root.joinpath("cbi_monetary.csv")
-    if not path_csv.is_file() and not path:
-        raise Unavailable("CBI monetary online retrieval is unavailable and no verified "
-                          "redistributable archive is packaged. Supply source_dir pointing "
-                          "to your official CBI .xls reports.")
-    raw = path_csv.read_bytes()
-    meta = json.loads(root.joinpath("cbi_monetary.json").read_text(encoding="utf-8"))
-    permission = meta.get("RedistributionPermission") or {}
-    if (meta["SHA256"] != hashlib.sha256(raw).hexdigest() or meta["Unit"] != "TrillionRials"
-            or (not path and (permission.get("Status") != "Granted" or not permission.get("Reference")))):
-        raise ValueError("Invalid CBI monetary archive hash, unit, or permission")
-    table = csv.DictReader(io.StringIO(raw.decode("utf-8")))
-    if table.fieldnames != m._COLUMNS:
-        raise ValueError("Invalid CBI monetary archive columns")
-    data = {}
-    for row in table:
-        period = m._period(row["JalaliMonth"])
-        if period in data or (data and period <= next(reversed(data))):
-            raise ValueError("Duplicate or unordered CBI archive periods")
-        values = {k: Decimal(row[k]) for k in _STOCKS}
-        if any(not v.is_finite() or v < 0 for v in values.values()):
-            raise ValueError(f"{period}: invalid CBI monetary archive stock")
-        # Precision comes from the normalized decimal representation of each stock.
-        tolerance = sum(Decimal(1).scaleb(v.as_tuple().exponent) for v in values.values()) / 2
-        if abs(values["Liquidity"] - values["Money"] - values["QuasiMoney"]) > tolerance:
-            raise ValueError(f"{period}: invalid CBI archive M2 identity")
-        data[period] = values
-    if not data or data.keys() != meta["Observations"].keys():
-        raise ValueError("CBI monetary archive and provenance periods disagree")
-    return data, meta["Observations"]
-
-
-def _cache():
+def _cache(archive_dir):
     path = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME")
                 or (Path.home() / ".cache"))
-    # Maintainer preview keeps local-only data inside the private archive.
-    private = os.environ.get("FIMA_CBI_MONETARY_ARCHIVE")
-    return (Path(private) / "cache") if private else (path / "fima" / "cbi-monetary")
+    # A caller using private data also keeps its experiment cache private.
+    return (Path(archive_dir) / "cache") if archive_dir is not None else (path / "fima" / "cbi-monetary")
 
 
 def _atomic(path, content):
@@ -267,42 +228,16 @@ def _merge(data, evidence, revisions, records):
         evidence.setdefault(period, {"Historical": None, "Workbooks": []})["Workbooks"].append(source)
 
 
-def _frame(start, end, data, evidence, revisions, archive_end, status, message, checked):
-    bound_start, bound_end = start or min(data), end or max(data)
-    periods = [p for p in sorted(data) if bound_start <= p <= bound_end]
-    result = pd.DataFrame([[p, *(float(data[p][k]) for k in _STOCKS)] for p in periods],
-                          columns=m._COLUMNS)
-    result = result.astype({"JalaliMonth": "string", **dict.fromkeys(_STOCKS, "float64")})
-    first = int(bound_start[:4]) * 12 + int(bound_start[5:]) - 1
-    last = int(bound_end[:4]) * 12 + int(bound_end[5:]) - 1
-    missing = [p for n in range(first, last + 1)
-               if (p := f"{n // 12:04d}-{n % 12 + 1:02d}") not in data]
-    result.attrs.update(Calendar="Jalali", Currency="IRR", Unit="TrillionRials",
-                        StockTiming="PeriodEnd", Frequency="Mixed",
-                        SourceMode="Hybrid" if any(item["Workbooks"] for item in evidence.values()) else "HistoricalArchive",
-                        SourceCoverageStart=min(data), SourceCoverageEnd=max(data), ArchiveCoverageEnd=archive_end,
-                        CoverageStart=periods[0] if periods else None, CoverageEnd=periods[-1] if periods else None,
-                        RequestedStart=start, RequestedEnd=end, CoverageComplete=bool(periods) and not missing,
-                        MissingPeriods=missing, UpdateStatus=status, UpdateError=message, LastCheckedAt=checked,
-                        Provenance={p: evidence[p] for p in periods}, RevisionConflicts=revisions)
-    if message:
-        warnings.warn(f"CBI monetary update unavailable. Returning verified data through {max(data)}. "
-                      f"{message}", RuntimeWarning, stacklevel=3)
-    return result
-
-
-def load(start, end):
-    start = m._period(start) if start is not None else None
-    end = m._period(end) if end is not None else None
-    if start and end and start > end:
-        raise ValueError("start_period must not be after end_period")
-    data, meta = _archive()
-    evidence = {p: {"Historical": item, "Workbooks": []} for p, item in meta.items()}
+def refresh(start=None, end=None, *, archive_dir=None):
+    """Explicit experimental opt-in. Not a public Fima API."""
+    start, end = archive.bounds(start, end)
+    data, meta = archive.read_archive(archive_dir)
+    evidence = archive.archive_evidence(meta)
     archive_end = max(data)
     revisions = []
     status, message, checked = "NotChecked", None, None
     with _LOCK:
-        directory = _cache()
+        directory = _cache(archive_dir)
         try:
             state = _cached_reports(directory)
             for digest, info in state["Reports"].items():
@@ -354,4 +289,7 @@ def load(start, end):
                     status, message, checked = (check["Status"], check["Message"], check["CheckedAt"])
         except (OSError, ValueError, KeyError) as exc:
             status, message = "Fallback", f"CBI cache unavailable ({exc})"
-    return _frame(start, end, data, evidence, revisions, archive_end, status, message, checked)
+    if message:
+        warnings.warn(f"CBI monetary update unavailable. Returning verified data through {max(data)}. "
+                      f"{message}", RuntimeWarning, stacklevel=2)
+    return archive.frame(start, end, data, evidence, revisions, archive_end, status, message, checked)
