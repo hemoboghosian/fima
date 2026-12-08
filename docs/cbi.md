@@ -343,13 +343,20 @@ Every XLS file must be a supported report; unrelated or malformed XLS files
 raise an error rather than being silently skipped. Other file types are ignored.
 The function uses the existing `xlrd` dependency and executes no macros or VBA.
 
-**Local reader: implemented. Online updates: unavailable. Packaged historical
-archive: not provided.** An ordinary HTTPS probe of the official
-[archive](https://www.cbi.ir/simplelist/LatestEconomicData_fa.aspx) on 2026-11-30
-returned an HTTP-200 `Request Rejected` page. No online update path is implemented.
-Omitting `source_dir` raises `RuntimeError` explaining how to supply local files;
-it makes no network request and does not return cached or partial fallback data.
-There is no dependency on the maintainer's personal sample directory.
+With a rights-cleared archive installed, the same API can be used without a
+directory:
+
+```python
+from fima import CBI
+
+df = CBI.get_cbi_monetary_aggregates()
+print(df.attrs["SourceCoverageEnd"], df.attrs["UpdateStatus"])
+```
+
+**Release status.** CBI's archive is not yet cleared for public redistribution,
+and a verified live download has not been demonstrated from this environment.
+Installations without the archive still require `source_dir`. Omitting it raises
+an actionable `RuntimeError` without attempting network access.
 
 ### Values and periods
 
@@ -397,7 +404,7 @@ are not zero and no replacement observations are calculated.
 
 Accounting validation uses decimal arithmetic and tolerance
 `0.05 * (number_of_components + 1)` source units for independently rounded
-one-decimal stocks. Cross-sheet copies must agree exactly. Across reports,
+one-decimal stocks. In local mode, cross-sheet copies must agree exactly. Across local reports,
 all 17 validated aggregate/component fields must agree exactly, even when the
 three headline aggregates match. An unresolved revision raises `ValueError`
 identifying the month, field, both files/report vintages, competing values and
@@ -437,24 +444,35 @@ corrupt content, failed units/headers/identities and unresolved revisions raise
 
 ### Historical backfill and incremental updates
 
-CBI redistribution rights for a historical dataset have **not been verified**.
-Neither original XLS/PDF files nor extracted historical observations are bundled
-in the wheel or sdist. Committed tests use fabricated workbook data only.
+Historical files are reviewed offline with original report hashes, period and
+publication context, native units, printed precision, table/cell references,
+and source vintages. The normalized package resource is a small CSV with a
+checksum and provenance manifest. No CBI PDF, workbook, or extracted series
+is bundled without verified redistribution rights. The package check requires
+the resource pair and recorded permission. Committed tests use synthetic data.
 
-A future one-time backfill should keep official documents in a separate local
-research archive, identified by immutable hashes and report/publication metadata.
-Use deterministic digital-text/table extraction where reliable; manually verify
-ambiguous or scanned PDF tables. Preserve page/table/cell references, units,
-definitions, provisional labels and every source vintage. Validate identities
-before producing a normalized dataset; flag conflicts for explicit review.
-Version any approved dataset/manifest separately and verify redistribution terms
-before bundling or publishing it. No PDF/OCR dependency or backfill is implemented.
+In archive mode, recent requests check the public monetary report catalog at
+most once per day per cutoff. The updater follows recognized public CBI links
+over verified HTTPS and validates one BIFF8 report per check. It waits at least
+21 seconds after one request completes before initiating the next, including
+redirects. This is Fima's pacing, not a confirmed CBI rule. Access denials
+(including HTML refusal pages with HTTP 200) stop the check, and Fima defers
+requests at least until any valid Retry-After time. It does not automate a
+browser, reuse browser state, or route around access controls.
 
-Future incremental updates require ordinary permitted HTTPS discovery of actual
-official report links and genuine Excel downloads. A separate update step can
-track known report periods/hashes, avoid unchanged downloads, stage new files,
-validate all overlaps, and retain immutable old vintages. Conflicts must fail
-before accepting an update. This local-directory input provides that ingestion
-boundary without adding a database/cache framework. Online discovery, download
-state and historical archive loading remain future work; no restriction bypass
-or silent overwrite is supported.
+Accepted original reports are cached by file hash in the user cache directory.
+Unknown layouts, invalid identities and conflicting headline sheets are not
+ingested automatically. Agreeing headline stocks can be retained when only a
+supplementary component differs and both ledgers reconcile. Earlier
+comparatives do not automatically fill unverified gaps. Changed overlapping
+headline readings are recorded in `RevisionConflicts`, with the accepted
+vintage unchanged. The archive's reviewed Mordad and Shahrivar 1405 decisions
+retain the separate official evidence and both candidate figures in provenance.
+The legacy `source_dir` behavior and validation are unchanged.
+
+If a refresh fails, the result warns with the verified source coverage end.
+Use `UpdateStatus`, `UpdateError`, `LastCheckedAt`, `ArchiveCoverageEnd`,
+`SourceCoverageEnd`, and `CoverageEnd` to distinguish a check, the archive
+boundary, and the periods actually returned. An update check is not a
+guarantee that the provider has published a current observation. Missing dates
+remain absent. Monetary base is not included.

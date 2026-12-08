@@ -1,4 +1,4 @@
-"""Official Central Bank of Iran rates and locally sourced monetary stocks."""
+"""Official Central Bank of Iran rates and monetary stocks."""
 from typing import Literal as _Literal
 from pathlib import Path as _Path
 import datetime as _dt
@@ -25,7 +25,7 @@ def get_cbi_monetary_aggregates(
     *,
     source_dir: str | _Path | None = None,
 ) -> _pd.DataFrame:
-    """Return validated CBI monetary stocks from user-supplied local XLS reports.
+    """Return validated CBI monetary stocks and explicit coverage.
 
     Parameters
     ----------
@@ -35,8 +35,9 @@ def get_cbi_monetary_aggregates(
     source_dir : str, pathlib.Path or None, keyword-only
         Directory of official BIFF8 .xls monetary reports (nonrecursive).
         All .xls files and their overlapping observations are validated before
-        filtering. Online retrieval and a redistributable archive are not yet
-        available; omitting source_dir raises an actionable RuntimeError.
+        filtering. With no directory, use the verified archive and check
+        for official updates when eligible. An empty installation without a
+        verified archive requires source_dir.
 
     Returns
     -------
@@ -48,6 +49,9 @@ def get_cbi_monetary_aggregates(
         MissingPeriods and CoverageComplete. Gaps include absent months inside
         explicit bounds; sparse coverage is returned explicitly, never filled.
         A valid filter matching no observations returns a typed empty table.
+        Hybrid results also record UpdateStatus, LastCheckedAt and revision
+        conflicts. A failed refresh warns and retains the most recent verified
+        stocks, without claiming they are current.
 
     Raises
     ------
@@ -58,9 +62,12 @@ def get_cbi_monetary_aggregates(
     OSError
         Missing/unreadable source directory or file.
     RuntimeError
-        source_dir is omitted: no working online source or cleared archive.
+        source_dir is omitted and no verified archive is installed.
     """
-    return _load_monetary(start_period, end_period, source_dir)
+    if source_dir is not None:
+        return _load_monetary(start_period, end_period, source_dir)
+    from ._cbi_monetary_hybrid import load
+    return load(start_period, end_period)
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"
 _TIMEOUT = (10, 30)

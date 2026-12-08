@@ -61,3 +61,6 @@ PyPI = "https://pypi.org/project/fima/"
 [tool.setuptools]
 packages = ["fima"]
 include-package-data = false
+
+[tool.setuptools.package-data]
+fima = ["data/cbi_monetary.csv", "data/cbi_monetary.json"]
