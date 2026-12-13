@@ -19,16 +19,11 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_140.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_150.json"
 
 
 def load_baseline():
-    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
-    # Approved additive change in #199. Keep the published 1.4.0 snapshot intact.
-    history = snapshot["functions"]["fima.TGJU.get_tgju_history"]
-    history["parameters"].append(["exact_symbol", "KEYWORD_ONLY", "False"])
-    history["annotations"]["exact_symbol"] = "bool"
-    return snapshot
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
 
 
 def require(condition, message):
