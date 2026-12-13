@@ -86,6 +86,8 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         allowed = expected['parameters']
         if name == 'get_ticker_historical_trades_client_type':
             allowed = [*allowed, ['start_date', 'KEYWORD_ONLY', 'None'], ['end_date', 'KEYWORD_ONLY', 'None']]
+        elif name == 'get_tgju_history':
+            allowed = [*allowed, ['exact_symbol', 'KEYWORD_ONLY', 'False']]
         assert parameters == allowed
 
 

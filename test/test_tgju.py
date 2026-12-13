@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import subprocess
 import sys
+from urllib.parse import quote
 
 import jdatetime as jd
 import pandas as pd
@@ -56,7 +57,7 @@ def provider(monkeypatch):
         if state['error']:
             raise state['error']
         response = requests.Response()
-        response.url = url
+        response.url = state.get('profile_response_url', url) if '/profile/' in url else url
         response.status_code = state.get('status', 200)
         response._content_consumed = True
         params = kwargs.get('params', {})
@@ -455,3 +456,170 @@ def test_snapshot_display_date_label_is_not_a_clock_time(provider):
     assert result.iloc[0].UpdateLabel == '2 \u0628\u0647\u0645\u0646'
     assert pd.isna(result.iloc[0].UpdateTime)
     assert result.iloc[0].UpdatedAt == pd.Timestamp('2026-10-17 14:20:48')
+
+
+
+def exact_profile(symbol, metadata=PROFILE):
+    return f'<link rel="canonical" href="{TGJU._SITE}profile/{quote(symbol)}">{metadata}'
+
+
+def test_history_default_still_uses_name_discovery(provider, monkeypatch):
+    expected = TGJU.get_tgju_history('دلار', 'ارز')
+    original_calls = provider['calls'][:]
+    provider['calls'].clear()
+    monkeypatch.setattr(TGJU, '_categories_cache', None)
+    actual = TGJU.get_tgju_history('دلار', 'ارز', exact_symbol=False)
+    assert actual.equals(expected) and actual.attrs == expected.attrs
+    assert provider['calls'] == original_calls
+    assert any(url.endswith('/newsearch') for url, _ in original_calls)
+
+
+@pytest.mark.parametrize('symbol,label,currency,unit,expected_unit', [
+    ('example_local', 'ریال', 'IRR', 'اسکناس', 'اسکناس'),
+    ('example-global', 'دلار', 'USD', 'بشکه', 'بشکه'),
+    ('نماد-۱۸', 'دلار کانادا', None, '', None),
+    ('example.2', '-', None, '—', None),
+])
+def test_exact_history_uses_verified_profile_without_catalog(provider, symbol, label, currency, unit, expected_unit):
+    metadata = PROFILE.replace('ریال', label).replace('اسکناس', unit)
+    metadata += '<h3 class="line"><b class="label">نوع بازار:</b><b class="value">بازار جهانی</b></h3>'
+    provider['profile'] = exact_profile(symbol, metadata)
+    provider['rows'] = lambda _: pytest.fail('exact history called the catalog')
+    history = TGJU.get_tgju_history(symbol, exact_symbol=True)
+    profile_url = TGJU._SITE + 'profile/' + quote(symbol)
+    assert [url for url, _ in provider['calls']] == [
+        profile_url, TGJU._API + 'market/indicator/summary-table-data/' + symbol,
+    ]
+    assert all(kwargs['allow_redirects'] is False for _, kwargs in provider['calls'])
+    assert history.attrs['Symbol'] == symbol
+    assert history.attrs['ProfileURL'] == profile_url
+    assert history.attrs['InstrumentName'] == 'دلار'
+    assert history.attrs['Currency'] == currency
+    assert history.attrs['CurrencyName'] == (None if label == '-' else label)
+    assert history.attrs['Unit'] == expected_unit
+    assert history['ClosingPrice'].tolist() == [2679000]
+
+
+@pytest.mark.parametrize('symbol', [
+    None, 123, '', '.', '..', ' a', 'a ', 'two words', 'a/b', r'a\b', 'a?b', 'a#b', 'a%2fb',
+    '%2e%2e', 'https://www.tgju.org/profile/a', '//example.org/a', 'a\x00b', 'a\n',
+])
+def test_exact_history_rejects_unsafe_symbols_before_http(provider, symbol):
+    with pytest.raises(ValueError, match='canonical TGJU symbol'):
+        TGJU.get_tgju_history(symbol, exact_symbol=True)
+    assert provider['calls'] == []
+
+
+@pytest.mark.parametrize('kwargs', [
+    {'exact_symbol': True, 'category': 'ارز'},
+    {'exact_symbol': True, 'category': ''},
+    {'exact_symbol': 1},
+    {'exact_symbol': 'true'},
+])
+def test_exact_history_rejects_unverifiable_category_or_non_boolean_flag(provider, kwargs):
+    with pytest.raises(ValueError, match='category|exact_symbol'):
+        TGJU.get_tgju_history('example_local', **kwargs)
+    assert provider['calls'] == []
+
+
+@pytest.mark.parametrize('canonical', ['', 'other', 'duplicate'])
+def test_exact_history_rejects_wrong_or_ambiguous_canonical_link(provider, canonical):
+    profiles = {'': PROFILE, 'other': exact_profile('other'),
+                'duplicate': exact_profile('example_local', exact_profile('other'))}
+    provider['profile'] = profiles[canonical]
+    with pytest.raises(ValueError, match='canonical'):
+        TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert len(provider['calls']) == 1
+
+
+@pytest.mark.parametrize('status,final_url', [
+    (302, TGJU._SITE + 'profile/example_local'),
+    (200, TGJU._SITE + 'profile/other'),
+    (200, 'https://example.org/profile/example_local'),
+    (200, TGJU._SITE + 'profile/example_local?alias=1'),
+])
+def test_exact_history_rejects_redirect_or_mismatched_response_url(provider, status, final_url):
+    provider.update(status=status, profile_response_url=final_url, profile=exact_profile('example_local'))
+    with pytest.raises(ValueError, match='profile'):
+        TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert len(provider['calls']) == 1
+
+
+@pytest.mark.parametrize('metadata', [
+    PROFILE.replace('دلار</h1>', '</h1>'),
+    PROFILE + '<h1 class="title">ابزار دیگر</h1>',
+    '<h1 class="title">نماد</h1>',
+    '<h1 class="title">نماد</h1><h3 class="line"><b class="label">نرخ فعلی:</b><b class="value">42</b></h3>',
+    PROFILE + '<h3 class="line"><span class="label">واحد پولی</span><span class="value">دلار</span></h3>',
+])
+def test_exact_history_rejects_missing_or_conflicting_metadata(provider, metadata):
+    provider['profile'] = exact_profile('example_local', metadata)
+    with pytest.raises(ValueError, match='profile'):
+        TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert len(provider['calls']) == 1
+
+
+
+@pytest.mark.parametrize('status, attempts', [(403, 1), (404, 1), (429, 1), (500, 2)])
+def test_exact_history_surfaces_profile_http_errors(provider, status, attempts):
+    provider['status'] = status
+    with pytest.raises(requests.HTTPError) as error:
+        TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert error.value.response.status_code == status
+    assert [url for url, _ in provider['calls']] == [TGJU._SITE + 'profile/example_local'] * attempts
+
+
+@pytest.mark.parametrize('total', [2, 3])
+def test_exact_history_checks_pagination_and_reported_count(provider, monkeypatch, total):
+    provider.update(profile=exact_profile('example_local'), total=total,
+                    history=[history_row(), history_row('2026/10/14', '1405/07/22')])
+    monkeypatch.setattr(TGJU, '_HISTORY_PAGE_SIZE', 1)
+    if total == 2:
+        history = TGJU.get_tgju_history('example_local', exact_symbol=True)
+        assert history['GregorianDate'].dt.strftime('%Y/%m/%d').tolist() == ['2026/10/14', '2026/10/15']
+    else:
+        with pytest.raises(ValueError, match='ended prematurely'):
+            TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert [kwargs['params']['start'] for _, kwargs in provider['calls'][1:]] == list(range(total))
+
+
+@pytest.mark.parametrize('eventual_status', [200, 500])
+def test_exact_history_retries_same_history_offset(provider, monkeypatch, eventual_status):
+    provider.update(profile=exact_profile('example_local'),
+                    history=[history_row(), history_row('2026/10/14', '1405/07/22')])
+    monkeypatch.setattr(TGJU, '_HISTORY_PAGE_SIZE', 1)
+    original_get = requests.Session.get
+    statuses = iter([500, eventual_status])
+
+    def get(session, url, **kwargs):
+        response = original_get(session, url, **kwargs)
+        if 'summary-table-data' in url and kwargs['params']['start'] == 1:
+            response.status_code = next(statuses)
+        return response
+
+    monkeypatch.setattr(requests.Session, 'get', get)
+    if eventual_status == 200:
+        assert len(TGJU.get_tgju_history('example_local', exact_symbol=True)) == 2
+    else:
+        with pytest.raises(requests.HTTPError, match='500'):
+            TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert [kwargs['params']['start'] for _, kwargs in provider['calls'][1:]] == [0, 1, 1]
+
+
+
+def test_exact_history_rejects_history_redirect(provider, monkeypatch):
+    provider['profile'] = exact_profile('example_local')
+    original_get = requests.Session.get
+
+    def get(session, url, **kwargs):
+        response = original_get(session, url, **kwargs)
+        if 'summary-table-data' in url:
+            response.status_code = 302
+            response.headers['Location'] = TGJU._API + 'market/indicator/summary-table-data/other'
+        return response
+
+    monkeypatch.setattr(requests.Session, 'get', get)
+    with pytest.raises(ValueError, match='unexpected redirect'):
+        TGJU.get_tgju_history('example_local', exact_symbol=True)
+    assert len(provider['calls']) == 2
+    assert provider['calls'][-1][1]['allow_redirects'] is False
