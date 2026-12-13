@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-13)
 
 - Add opt-in `exact_symbol=True` to `get_tgju_history` for canonical TGJU
   symbols verified against their public profiles. The same history validation
