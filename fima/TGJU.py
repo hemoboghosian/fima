@@ -5,7 +5,7 @@ import math as _math
 import re as _re
 import threading as _threading
 import time as _time
-from urllib.parse import parse_qs as _parse_qs, urlparse as _urlparse
+from urllib.parse import parse_qs as _parse_qs, quote as _quote, urlparse as _urlparse
 
 from bs4 import BeautifulSoup as _Soup
 import jdatetime as _jd
@@ -116,14 +116,15 @@ class _Client:
     def __exit__(self, *args):
         self.session.close()
 
-    def get(self, url, params=None, *, json_data=True):
+    def get(self, url, params=None, *, json_data=True, allow_redirects=True):
         global _last_request
+        redirect_options = {} if allow_redirects else {'allow_redirects': False}
         for attempt in range(2):
             try:
                 with _request_lock:
                     _time.sleep(max(0, .5 - (_time.monotonic() - _last_request)))
                     try:
-                        response = self.session.get(url, params=params, timeout=_TIMEOUT)
+                        response = self.session.get(url, params=params, timeout=_TIMEOUT, **redirect_options)
                     finally:
                         _last_request = _time.monotonic()
             except (_requests.exceptions.SSLError, _requests.exceptions.ProxyError):
@@ -145,6 +146,8 @@ class _Client:
                 _time.sleep(1)
                 continue
             response.raise_for_status()
+            if not allow_redirects and 300 <= response.status_code < 400:
+                raise ValueError(f'TGJU unexpected redirect from {url}')
             if not json_data:
                 return response
             try:
@@ -306,26 +309,63 @@ def _resolve(client, instrument, category):
     return matches[0]
 
 
-def _metadata(client, row):
-    response = client.get(_SITE + 'profile/' + row['Symbol'], json_data=False)
-    soup = _Soup(response.text, 'html.parser')
-    title = soup.select_one('h1.title')
-    if title is None:
-        raise ValueError('TGJU malformed instrument profile (missing title)')
+_PROFILE_IDENTITY_FIELDS = ('واحد پولی', 'واحد حجمی', 'شاخه', 'نوع بازار')
+_PROFILE_CURRENCY_CODES = {'ریال': 'IRR', 'دلار': 'USD'}
+
+
+def _profile_fields(soup, *, strict=False):
     fields = {}
     for line in soup.select('h3.line'):
         label, value = line.select_one('.label'), line.select_one('.value')
         if label is not None and value is not None:
             for link in value.select('a'):
                 link.decompose()
-            fields[label.get_text(' ', strip=True).rstrip(':').strip()] = value.get_text(' ', strip=True)
+            key = label.get_text(' ', strip=True).rstrip(':').strip()
+            text = value.get_text(' ', strip=True)
+            if strict and key in _PROFILE_IDENTITY_FIELDS and key in fields and fields[key] != text:
+                raise ValueError('TGJU conflicting instrument profile metadata')
+            fields[key] = text
     if not fields:
         raise ValueError('TGJU malformed instrument profile (missing metadata)')
+    return fields
+
+
+def _metadata(client, row):
+    response = client.get(_SITE + 'profile/' + row['Symbol'], json_data=False)
+    soup = _Soup(response.text, 'html.parser')
+    title = soup.select_one('h1.title')
+    if title is None:
+        raise ValueError('TGJU malformed instrument profile (missing title)')
+    fields = _profile_fields(soup)
     details = {key: row[key] for key in _INSTRUMENT_COLUMNS}
     details.update(ProfileName=title.get_text(' ', strip=True), CurrencyName=fields.get('واحد پولی') or None,
         Unit=fields.get('واحد حجمی') or None, Country=fields.get('کشور') or None, ProfileURL=response.url,
         ProviderMetadata=fields, ProviderInstrument=dict(row['_raw']))
     return details
+
+
+def _exact_profile(client, symbol):
+    if not isinstance(symbol, str) or not _re.fullmatch(r'[\w.-]+', symbol) or symbol in ('.', '..'):
+        raise ValueError('instrument must be a canonical TGJU symbol (one safe URL path segment)')
+    url = _SITE + 'profile/' + _quote(symbol)
+    response = client.get(url, json_data=False, allow_redirects=False)
+    if response.status_code != 200 or response.url != url or response.history:
+        raise ValueError('TGJU profile response does not match the requested symbol')
+    soup = _Soup(response.text, 'html.parser')
+    canonical = [_requests.utils.requote_uri(link.get('href') or '') for link in soup.select('link[rel=canonical]')]
+    if canonical != [url]:
+        raise ValueError('TGJU canonical profile URL does not match the requested symbol')
+    titles = soup.select('h1.title')
+    if len(titles) != 1 or not titles[0].get_text(' ', strip=True):
+        raise ValueError('TGJU malformed instrument profile (expected one instrument title)')
+    fields = _profile_fields(soup, strict=True)
+    identity = {key: fields[key] for key in _PROFILE_IDENTITY_FIELDS if fields.get(key) not in (None, '', '-', '—')}
+    if not identity:
+        raise ValueError('TGJU malformed instrument profile (missing instrument metadata)')
+    currency_name = identity.get('واحد پولی')
+    return dict(Symbol=symbol, Name=titles[0].get_text(' ', strip=True),
+                Currency=_PROFILE_CURRENCY_CODES.get(_text(currency_name)) if currency_name else None,
+                CurrencyName=currency_name, Unit=identity.get('واحد حجمی'), ProfileURL=response.url)
 
 
 def get_tgju_categories() -> _pd.DataFrame:
@@ -434,13 +474,25 @@ def get_tgju_instrument_details(instrument: str, category: str | None=None) -> d
         return details
 
 
-def get_tgju_history(instrument: str, category: str | None=None, *, start_date: str | _dt.date | _jd.date | None=None, end_date: str | _dt.date | _jd.date | None=None, jalali: bool=False) -> _pd.DataFrame:
+def get_tgju_history(
+    instrument: str,
+    category: str | None = None,
+    *,
+    start_date: str | _dt.date | _jd.date | None = None,
+    end_date: str | _dt.date | _jd.date | None = None,
+    jalali: bool = False,
+    exact_symbol: bool = False,
+) -> _pd.DataFrame:
     """تاریخچه روزانه نماد را به ترتیب صعودی تاریخ در DataFrame برمی‌گرداند.
 
     instrument نام فارسی/انگلیسی یا Symbol، category گروه اختیاری،
     start_date و end_date حدود شامل ابتدا/انتها به صورت YYYY-MM-DD یا
     YYYY/MM/DD هستند. jalali=True تاریخ ورودی را شمسی تفسیر می‌کند؛
-    پیش‌فرض میلادی است. هر دو GregorianDate و JalaliDate در خروجی موجودند. واحد و
+    پیش‌فرض میلادی است. برای نماد قطعی، exact_symbol=True نمایهٔ عمومی همان نماد
+    را بررسی می‌کند و category باید None باشد. نمونهٔ دریافت تاریخچهٔ سکه:
+    get_tgju_history("sekee", start_date="1405/08/01", end_date="1405/08/30",
+                     jalali=True, exact_symbol=True)
+    هر دو GregorianDate و JalaliDate در خروجی موجودند. واحد و
     منشأ در attrs حفظ می‌شوند. تکرار کاملاً یکسان حذف و ردیف متناقض حفظ
     می‌شود. نام مبهم/ناشناخته، ورودی یا پاسخ نامعتبر ValueError و خطای
     شبکه استثنای requests دارد. هیچ قیمت یا تاریخ مفقودی ساخته نمی‌شود.
@@ -448,30 +500,39 @@ def get_tgju_history(instrument: str, category: str | None=None, *, start_date: 
     Usage
     -----
     instrument is required: select Symbol from get_tgju_instruments. category
-    defaults None; its family comes from get_tgju_categories. Both date bounds
-    default None for available source history; date/datetime objects matching
+    defaults None; its family comes from get_tgju_categories. With exact_symbol=True,
+    instrument must be a canonical profile symbol and category must be None.
+    In this mode, Currency is populated only for recognized profile currency labels. Both date
+    bounds default None for available source history; date/datetime objects matching
     the selected input calendar also work. Pagination validates reported counts
     before returning. See docs/tgju.md for schema, provider contradictions and
     source limits.
     """
     if not isinstance(jalali, bool):
         raise ValueError('jalali must be a boolean')
+    if not isinstance(exact_symbol, bool):
+        raise ValueError('exact_symbol must be a boolean')
+    if exact_symbol and category is not None:
+        raise ValueError('category must be None when exact_symbol=True; the profile cannot verify a catalog category')
     start, end = _date(start_date, jalali), _date(end_date, jalali)
     if start is not None and end is not None and start > end:
         raise ValueError('start_date must not be later than end_date')
     start_g = start.togregorian() if start is not None and jalali else start
     end_g = end.togregorian() if end is not None and jalali else end
     with _Client() as client:
-        row = _resolve(client, instrument, category)
-        details = _metadata(client, row)
-        url = _API + 'market/indicator/summary-table-data/' + row['Symbol']
+        if exact_symbol:
+            details = _exact_profile(client, instrument)
+        else:
+            details = _metadata(client, _resolve(client, instrument, category))
+        url = _API + 'market/indicator/summary-table-data/' + details['Symbol']
         params = dict(lang='fa', order_col='timestamp', order_dir='desc', length=_HISTORY_PAGE_SIZE, convert_to_ad=1)
         for key, value in [('from', start_g), ('to', end_g)]:
             if value is not None:
                 params[key] = _jd.date.fromgregorian(date=value).strftime('%Y/%m/%d')
+        request_options = {'allow_redirects': False} if exact_symbol else {}
         rows, seen_pages, offset, total = [], set(), 0, None
         for _ in range(_MAX_PAGES):
-            data = client.get(url, dict(params, start=offset))
+            data = client.get(url, dict(params, start=offset), **request_options)
             if not isinstance(data, dict) or not isinstance(data.get('data'), list):
                 raise ValueError('TGJU malformed history response')
             count = data.get('recordsFiltered')

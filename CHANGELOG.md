@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add opt-in `exact_symbol=True` to `get_tgju_history` for canonical TGJU
+  symbols verified against their public profiles. The same history validation
+  applies, and name and category discovery remain the default.
+
 ## 1.4.0
 
 - Bundle 75 verified Central Bank of Iran observations of liquidity, money,

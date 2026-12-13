@@ -23,7 +23,12 @@ BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_a
 
 
 def load_baseline():
-    return json.loads(BASELINE.read_text(encoding="utf-8"))
+    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
+    # Approved additive change in #199. Keep the published 1.4.0 snapshot intact.
+    history = snapshot["functions"]["fima.TGJU.get_tgju_history"]
+    history["parameters"].append(["exact_symbol", "KEYWORD_ONLY", "False"])
+    history["annotations"]["exact_symbol"] = "bool"
+    return snapshot
 
 
 def require(condition, message):
