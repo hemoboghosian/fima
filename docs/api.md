@@ -6,8 +6,8 @@
 
 ### Public API compatibility
 
-The functions and provider import paths listed here, along with
-`fima.codal.CodalRequestError`, form the compatibility baseline for fima 1.5.0.
+This reference covers the fima 1.5.0 compatibility baseline and accepted
+additions planned for a subsequent release.
 A function imported through any of its listed paths is the same callable.
 Private helpers, implementation modules, incidental imports and provider
 configuration constants are outside this contract.
@@ -172,6 +172,8 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | `get_producer_physical_trades(producer, start_date=None, end_date=None, all_ime_physical_trades=None)` | Select physical trades for an exact producer and optional Jalali bounds. |
 | `get_all_ime_export_trades(start_date=None, end_date=None, _chunk_size=100, _offset=40, _timeout=(10, 45))` | Return complete official export reports, preserving source Currency/Unit. |
 | `get_all_ime_cd_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily certificate statistics for inclusive Jalali dates. |
+| `get_ime_cdc_instruments()` | Discover exact official symbols and current specifications for [continuous deposit certificates](ime.md#continuous-deposit-certificate-history). |
+| `get_ime_cdc_history(symbol, start_date, end_date)` | Read verified daily CDC history for an exact catalog symbol and inclusive Jalali dates. [Browser setup and units](ime.md#continuous-deposit-certificate-history) |
 | `get_all_export_producer_products(*, all_ime_export_trades=None)` | Group export goods by exact producer into `ProducerName`/`Products`; reuse supplied observations without HTTP, or download default history. |
 | `get_producer_export_trades(producer, start_date=None, end_date=None)` | Return export trades matching an exact producer name. |
 | `get_all_ime_salaf_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily standard parallel salaf statistics for inclusive Jalali dates. |

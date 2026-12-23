@@ -361,6 +361,76 @@ propagate, including errors from mixed null/text goods and columnless empty
 reports. Columnless empty/reversed export results can cause legacy producer
 wrappers to raise KeyError/TypeError.
 
+## Continuous deposit certificate history
+
+The CDC catalog comes from the official IME specifications page.
+`get_ime_cdc_instruments()` returns the exact `Symbol`, the provider's
+`InstrumentName`, and the current `CertificateSize` and `CertificateSizeUnit`.
+These symbols select instruments in IME's continuous certificate statistics.
+Use the standard certificate, salaf and futures functions for their respective
+markets. [Official CDC symbols](https://ime.co.ir/CDCsymbols.html)
+
+History uses a headless browser. Install its binary once with
+`python -m playwright install chromium`, or use an installed Google Chrome or
+Microsoft Edge. On Linux, Chromium may also need system libraries. History
+launches the browser when called, and catalog discovery uses HTTPS without a
+browser. [Playwright browser requirements](https://playwright.dev/python/docs/browsers)
+
+```python
+from fima import get_ime_cdc_history, get_ime_cdc_instruments
+
+instruments = get_ime_cdc_instruments()
+print(instruments[["Symbol", "InstrumentName"]])
+
+copper = get_ime_cdc_history("CopperCthd", "1405-09-29", "1405-09-30")
+print(copper[["JalaliDate", "ClosingPrice", "TradeVolume", "TradeValue"]])
+```
+
+Use the exact case of the catalog symbol and inclusive Jalali dates in
+`YYYY-MM-DD` or `YYYY/MM/DD` format. Histories are ordered by date and include
+`Symbol`, `JalaliDate`, `GregorianDate`, the opening, high, low, last, previous
+closing and closing prices, `ClosingPricePercentageChange`, `TradeVolume`,
+and `TradeValue`. `PriceCurrency` is IRR. `PriceUnit` and `VolumeUnit` are
+certificate, and traded value is in rials. Prices and volumes retain their
+published scale. [Official transaction statistics](https://cdc.ime.co.ir/Main/TransactionStatistics)
+
+`CertificateSize` and `CertificateSizeUnit` describe the physical amount
+behind the quotation for a row when known. Gold bars use 0.1 g, silver bars
+use 1 g, and copper cathodes use 1 kg. GoldCoin uses one whole coin before
+`1405-09-14` and 0.001 coin from that date. A price series crossing that date
+has a quotation-unit change. Other historical certificate sizes stay missing
+where only the current catalog terms are verified. The current catalog terms
+are also available in the history frame's attributes. [Contract details](https://cdc.ime.co.ir/Main/ContractDetails) ·
+[Updated GoldCoin terms](https://ime.co.ir/GoldC.html)
+
+The site limits the selected range to six months and exports the current page.
+Fima uses smaller consecutive date windows, checks the selected tab and dates,
+and matches each workbook's dates and financial values to the displayed page.
+The total must reconcile across all pages. The numeric identifier in an export
+filename is used to check consistency across downloads. The public identifier
+is the catalog symbol.
+
+A verified empty interval returns an empty frame. A source row with zero
+volume and a carried-forward closing price is kept as reported. Unknown
+symbols and invalid dates raise `ValueError`. Browser failures, rejected
+filters and stale or incomplete results raise `RuntimeError`. Historical
+availability depends on IME's records for that instrument. [CDC coverage investigation](https://github.com/hemoboghosian/fima/issues/139)
+
+### Recover previously empty archive days
+
+1. Stop the archive writer and back up the SQLite database. Use SQLite's backup
+   operation or make a copy after all connections close.
+2. On a working copy, identify the affected CDC report keys and dates whose
+   coverage status is successful with a zero row count. Check that the records
+   table actually has no records for each report and day.
+3. Use `get_ime_cdc_history` to stage the affected symbol and date ranges.
+   Compare the dates, counts and units before importing. Keep empty responses
+   distinct from zero-volume rows and failed requests.
+4. Merge verified rows using the exact CDC symbol and trading date, and update
+   coverage only after the rows are committed. Preserve existing nonempty and
+   standard certificate records. Avoid a broad refresh of the live archive
+   because an empty fetch can replace previously stored rows.
+
 ## Legacy gold and silver CDC
 
 `get_gold_and_silver_cd_trades(contract_type, start_date=None, end_date=None,
