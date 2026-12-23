@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 (2026-12-23)
 
 - Discover the official IME continuous deposit certificate catalog and download
   daily history through the public statistics browser. The reader reconciles

@@ -19,22 +19,11 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_150.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_160.json"
 
 
 def load_baseline():
-    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
-    # Additions for #139. Keep the published 1.5.0 snapshot intact.
-    snapshot["functions"]["fima.IME.get_ime_cdc_instruments"] = {
-        "defined_in": "fima.IME", "root": True, "parameters": [],
-        "annotations": {"return": "pandas.DataFrame"},
-    }
-    snapshot["functions"]["fima.IME.get_ime_cdc_history"] = {
-        "defined_in": "fima.IME", "root": True,
-        "parameters": [[name, "POSITIONAL_OR_KEYWORD"] for name in ("symbol", "start_date", "end_date")],
-        "annotations": {"symbol": "str", "start_date": "str", "end_date": "str", "return": "pandas.DataFrame"},
-    }
-    return snapshot
+    return json.loads(BASELINE.read_text(encoding="utf-8"))
 
 
 def require(condition, message):
