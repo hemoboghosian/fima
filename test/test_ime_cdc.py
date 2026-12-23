@@ -150,6 +150,19 @@ def test_pages_reconcile_provider_offsets_and_reject_missing_observations():
         browser._summary("نمایش ردیف ١٠٠ تا ١٤٥ از ١٤٥ ردیف", 2, 44)
 
 
+def test_activation_retries_when_initial_markup_has_not_connected():
+    from playwright.async_api import TimeoutError
+
+    control = SimpleNamespace(click=AsyncMock())
+    selected = SimpleNamespace(
+        is_visible=AsyncMock(return_value=False),
+        wait_for=AsyncMock(side_effect=[TimeoutError("initial markup is still static"), None]),
+    )
+    asyncio.run(browser._activate(control, selected))
+    assert control.click.await_count == 2
+    assert selected.wait_for.await_count == 2
+
+
 @pytest.mark.parametrize("repeat_last_day", [False, True])
 def test_window_downloads_every_page_and_checks_duplicates(monkeypatch, repeat_last_day):
     day = cdc.parse_date("1405-06-01")

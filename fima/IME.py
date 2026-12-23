@@ -29,9 +29,9 @@ def get_ime_cdc_instruments() -> pd.DataFrame:
 def get_ime_cdc_history(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
     """Return one continuous certificate's daily IME statistics, in date order.
 
-    Supply the exact catalog symbol and inclusive Jalali dates in YYYY-MM-DD or
-    YYYY/MM/DD format. Prices are rials per certificate, volume is a certificate
-    count, and value is rials. A verified no-result interval returns an empty
+    Supply the exact catalog symbol and inclusive Jalali start_date and end_date
+    in YYYY-MM-DD or YYYY/MM/DD format. Prices are rials per certificate, volume
+    is a certificate count, and value is rials. A verified no-result interval returns an empty
     frame. Invalid dates or symbols raise ValueError. Browser, provider and
     completeness failures raise RuntimeError.
     """

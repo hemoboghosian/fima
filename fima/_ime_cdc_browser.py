@@ -30,20 +30,41 @@ _TABLE_STATE = """() => [
     document.querySelector('.page-btn.active')?.textContent,
 ]"""
 _SUMMARY = re.compile(r"\s*نمایش ردیف ([0-9]+)\s+تا ([0-9]+)\s+از ([0-9]+)\s+ردیف\s*")
-_TABLE_READY = """() => {
-    const body = document.querySelector('tbody');
-    const rows = [...(body?.rows ?? [])];
-    if (document.querySelector('.pagination-info')) {
-        return rows.length && rows.every(row => row.cells.length === 9 &&
-            row.cells[0].classList.contains('ganjnameh'));
-    }
-    return rows.length === 1 && rows[0].cells.length === 1 &&
-        rows[0].cells[0].colSpan === 20 && !rows[0].cells[0].textContent.trim();
+_TABLE_RESULT = """() => {
+    const table = document.querySelector('table');
+    const rows = [...(table?.tBodies[0]?.rows ?? [])];
+    const summary = document.querySelector('.pagination-info')?.innerText ?? null;
+    const first = rows[0]?.cells[0];
+    const empty = rows.length === 1 && rows[0].cells.length === 1 &&
+        first.colSpan === 20 && !first.childElementCount && !first.textContent.trim();
+    const data = rows.length && rows.every(row => row.cells.length === 9 &&
+        row.cells[0].classList.contains('ganjnameh'));
+    if (!(summary === null ? empty : data)) return null;
+    return {
+        summary,
+        headers: [...table.querySelectorAll('thead th')].map(cell => cell.textContent.trim()),
+        rows: empty ? [] : rows.map(row => [...row.cells].map(cell => cell.innerText.trim())),
+    };
 }"""
 
 
 def _named_buttons(locator, label):
     return locator.filter(has_text=re.compile(rf"^\s*{re.escape(label)}\s*$"))
+
+
+async def _activate(control, selected):
+    from playwright.async_api import TimeoutError
+
+    for attempt in range(2):
+        if await selected.is_visible():
+            return
+        await control.click()
+        try:
+            await selected.wait_for(timeout=5_000)
+            return
+        except TimeoutError:
+            if attempt:
+                raise
 
 
 def _summary(text, page_number, count):
@@ -101,8 +122,6 @@ class _Statistics:
         self.overflow = False
 
     async def open_instrument(self):
-        from playwright.async_api import TimeoutError
-
         page = self.page
         categories = page.locator(".commodity-btn:visible")
         active = await page.locator(".commodity-btn.active:visible").inner_text()
@@ -111,22 +130,14 @@ class _Statistics:
             selected = _named_buttons(page.locator(".commodity-btn.active:visible"), category)
             if not await selected.count():
                 previous = await page.locator(".table-card-tabs").first.inner_text()
-                for attempt in range(2):
-                    await navigation.click()
-                    try:
-                        await selected.wait_for(timeout=5_000)
-                        break
-                    except TimeoutError:
-                        if attempt or not await navigation.is_visible():
-                            raise
+                await _activate(navigation, selected)
                 await page.wait_for_function(
                     "(old) => document.querySelector('.table-card-tabs')?.innerText !== old", arg=previous
                 )
             tabs = page.locator("button.pill-tab:visible")
             tab = _named_buttons(tabs, self.label)
             if await tab.count():
-                if not await _named_buttons(page.locator(_ACTIVE_TAB), self.label).count():
-                    await tab.click()
+                await _activate(tab, _named_buttons(page.locator(_ACTIVE_TAB), self.label))
                 break
             more = page.locator("button.pill-tab.more-btn:visible")
             if await more.count():
@@ -227,21 +238,16 @@ class _Statistics:
         raise ValueError("Could not verify that IME applied the CDC date filter; the table did not refresh")
 
     async def _visible_table(self):
-        await self.page.wait_for_function(_TABLE_READY)
-        table = self.page.locator("table:visible")
-        headers = tuple(await table.locator("thead th").all_text_contents())
-        if tuple(item.strip() for item in headers) != TABLE_HEADER:
+        # Read the table and pagination from a single DOM state. Blazor can
+        # replace both between separate browser operations after a tab change.
+        snapshot = await self.page.wait_for_function(_TABLE_RESULT)
+        try:
+            result = await snapshot.json_value()
+        finally:
+            await snapshot.dispose()
+        if tuple(result["headers"]) != TABLE_HEADER:
             raise ValueError("Unexpected columns in the official CDC table")
-        rows = await table.locator("tbody tr").evaluate_all(
-            "(rows) => rows.map(row => [...row.cells].map(cell => cell.innerText.trim()))"
-        )
-        summary = self.page.locator(".pagination-info")
-        if not await summary.count():
-            empty = table.locator("tbody tr > td[colspan='20']")
-            if rows == [[""]] and await empty.count() == 1:
-                return None, []
-            raise ValueError("Missing CDC pagination totals or empty-table marker")
-        return await summary.inner_text(), rows
+        return result["summary"], result["rows"]
 
     async def _page_size(self):
         from playwright.async_api import expect
