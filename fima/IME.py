@@ -14,6 +14,41 @@ from ._data import boolean_series, identifier_series, jalali_date, gregorian_ser
 _IME_THREAD_LOCAL = threading.local()
 
 
+def get_ime_cdc_instruments() -> pd.DataFrame:
+    """Return exact continuous certificate symbols and current IME specifications.
+
+    The catalog has Symbol, InstrumentName, CertificateSize and CertificateSizeUnit
+    columns. An unrecognized physical size is missing. Raises RuntimeError when
+    the official catalog cannot be retrieved or validated.
+    """
+    from ._ime_cdc import catalog_frame, fetch_catalog
+
+    return catalog_frame(fetch_catalog())
+
+
+def get_ime_cdc_history(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """Return one continuous certificate's daily IME statistics, in date order.
+
+    Supply the exact catalog symbol and inclusive Jalali dates in YYYY-MM-DD or
+    YYYY/MM/DD format. Prices are rials per certificate, volume is a certificate
+    count, and value is rials. A verified no-result interval returns an empty
+    frame. Invalid dates or symbols raise ValueError. Browser, provider and
+    completeness failures raise RuntimeError.
+    """
+    from ._ime_cdc import fetch_catalog, history_frame, parse_date
+    from ._ime_cdc_browser import retrieve
+
+    if not isinstance(symbol, str) or not symbol:
+        raise ValueError("Provide the exact IME CDC symbol from get_ime_cdc_instruments()")
+    start, end = parse_date(start_date), parse_date(end_date)
+    if end < start:
+        raise ValueError("end_date must be on or after start_date")
+    instrument = fetch_catalog().get(symbol)
+    if instrument is None:
+        raise ValueError(f"Unknown IME CDC symbol: {symbol!r}")
+    return history_frame(instrument, retrieve(instrument, start, end))
+
+
 def _public_frame(frame):
     names = {'Date': 'JalaliDate', 'GDate': 'GregorianDate', 'JDate': 'JalaliDate',
              'DeliveryDate': 'DeliveryJalaliDate', 'SettlementDate': 'SettlementJalaliDate',

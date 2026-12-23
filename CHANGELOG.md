@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Discover the official IME continuous deposit certificate catalog and download
+  daily history through the public statistics browser. The reader reconciles
+  paginated XLSX exports with the displayed totals and preserves the GoldCoin
+  quotation-unit change. [Setup, data contract and archive recovery](docs/ime.md#continuous-deposit-certificate-history)
+
 ## 1.5.0 (2026-12-13)
 
 - Add opt-in `exact_symbol=True` to `get_tgju_history` for canonical TGJU
