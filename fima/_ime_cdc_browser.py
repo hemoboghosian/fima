@@ -106,6 +106,13 @@ async def _open_page():
                     status = response.status if response is not None else "no response"
                     raise ValueError(f"Unexpected CDC statistics document (HTTP {status}, {page.url})")
                 await page.locator("tbody tr").first.wait_for()
+                # The default gold table is prerendered. A public date control
+                # must respond before a month change can be applied by Blazor.
+                year = page.locator(".jalali-selects:visible").first.locator("button.grid-dropdown-trigger").first
+                calendar = year.locator("..").locator(".grid-dropdown-panel")
+                await _activate(year, calendar)
+                await calendar.locator("button.grid-dropdown-item.active").click()
+                await calendar.wait_for(state="hidden")
                 yield page
             finally:
                 await context.close()
@@ -182,8 +189,9 @@ class _Statistics:
             button = buttons.nth(part)
             exact = re.compile(rf"^\s*{str(value).translate(_ARABIC_DIGITS)}\s*$")
             if (await button.inner_text()).strip().translate(DIGITS) != str(value):
-                await button.click()
-                await button.locator("..").locator("button.grid-dropdown-item").filter(has_text=exact).click()
+                calendar = button.locator("..").locator(".grid-dropdown-panel")
+                await _activate(button, calendar)
+                await calendar.locator("button.grid-dropdown-item").filter(has_text=exact).click()
                 await expect(button).to_have_text(exact)
 
     async def _verify_dates(self, start, end):
