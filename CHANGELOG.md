@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an [IME continuous deposit certificate market-watch snapshot](docs/ime.md#continuous-deposit-certificate-market-watch)
+  with prices, turnover, order-book levels and the exchange's total tradable assets.
 - Add an [IME futures market-watch snapshot](docs/ime.md#futures-market-watch)
   with current prices, order-book levels, trade statistics and open interest.
 

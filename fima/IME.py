@@ -49,6 +49,20 @@ def get_ime_cdc_history(symbol: str, start_date: str, end_date: str) -> pd.DataF
     return history_frame(instrument, retrieve(instrument, start, end))
 
 
+def get_ime_cdc_market_watch(*, symbol: str | None = None) -> pd.DataFrame:
+    """Return one official continuous deposit certificate watch snapshot.
+
+    Set symbol to an exact catalog symbol to select one row. Prices are rials
+    per certificate, TradeValue is rials, and TradeVolume counts certificates.
+    TotalTradableAssets is the exchange's separately displayed quantity.
+    Invalid symbols raise ValueError. Browser, provider and completeness
+    failures raise RuntimeError.
+    """
+    from ._ime_cdc_watch import cdc_watch
+
+    return cdc_watch(symbol)
+
+
 def get_ime_futures_market_watch(*, contract_code: str | None = None) -> pd.DataFrame:
     """Return one official futures watch snapshot.
 
