@@ -1,4 +1,4 @@
-# IME historical market data
+# IME market data
 
 [Public API](api.md#fimaime) | [Data conventions](data-conventions.md) | [Source audit](ime-audit.md)
 
@@ -12,6 +12,40 @@ a producer, contract, or instrument. Archive coverage varies by report.
 | Derivatives | [Futures history](#futures-and-export-report-histories) or [option history](#option-contract-history) with an exact `ContractCode` |
 | Deposit certificates or parallel salaf | [Daily histories](#certificate-and-standard-parallel-salaf-histories), then select by `Symbol` or `Code` |
 | Legacy gold and silver certificates | [Supported CDC selectors and coverage](#legacy-gold-and-silver-cdc) |
+
+## Futures market watch
+
+`get_ime_futures_market_watch(*, contract_code=None)` retrieves the current
+[official board](https://cdn.ime.co.ir/) snapshot in a public HTTPS session.
+Use the full board to discover exact `ContractCode` values and `ContractID`.
+
+```python
+from fima import get_ime_futures_market_watch
+
+watch = get_ime_futures_market_watch()
+print(watch[["ContractCode", "LastPrice", "TradeVolume", "OpenInterest", "UpdatedAt"]])
+if not watch.empty:
+    contract = get_ime_futures_market_watch(contract_code=watch.iloc[0]["ContractCode"])
+```
+
+Prices are in Iranian rials per `PriceUnit`. `ContractSize` is the size in
+that unit. `OpeningPrice` is the first execution price. Trade and order-book
+volumes are contract counts. `TransactionCount` is the number of executions.
+`TradeValue` is in rials, converted from the board's thousand-rial amounts.
+The response preserves five bid and ask slots, open interest, the provider's
+expiry flag, and the dated previous settlement price.
+
+`UpdatedAt` and `OrdersAt` are source timestamps in Asia/Tehran.
+`FirstTradeTime` and `LastTradeTime` are the source's local times of day.
+The retrieval time in UTC is available as `watch.attrs["retrieved_at"]`.
+Unpopulated fields are missing. A row can have an order book or a dated
+settlement on a day without a reported execution. The source supplies no
+reliable market-status flag or guaranteed quote delay.
+
+Unknown exact codes raise `ValueError`. Transport failures, empty boards and
+malformed responses raise `RuntimeError`. Valid-looking omitted contracts
+cannot be independently detected because this feed gives no separate row
+total.
 
 ## Futures and export report histories
 

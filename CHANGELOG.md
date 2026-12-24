@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add an [IME futures market-watch snapshot](docs/ime.md#futures-market-watch)
+  with current prices, order-book levels, trade statistics and open interest.
+
 ## 1.6.0 (2026-12-23)
 
 - Discover the official IME continuous deposit certificate catalog and download

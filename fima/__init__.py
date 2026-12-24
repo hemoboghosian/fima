@@ -13,7 +13,7 @@ from .IFB import (get_ifb_market_map, get_ifb_periodical_reports, get_ifb_bond_y
                   get_all_standard_financing_instruments, get_all_special_financing_instruments, get_all_crowdfunding_plans,
                   get_all_crowdfunding_platforms, get_ticker_info)
 from .IME import (get_all_ime_physical_trades, get_all_ime_futures_trades, get_all_ime_option_trades,
-                  get_ime_cdc_instruments, get_ime_cdc_history,
+                  get_ime_cdc_instruments, get_ime_cdc_history, get_ime_futures_market_watch,
                   get_all_physical_producer_products, get_producer_physical_trades, get_all_ime_export_trades,
                   get_all_ime_cd_trades, get_all_export_producer_products, get_producer_export_trades,
                   get_all_ime_salaf_trades, get_gold_and_silver_cd_trades)

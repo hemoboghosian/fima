@@ -49,6 +49,19 @@ def get_ime_cdc_history(symbol: str, start_date: str, end_date: str) -> pd.DataF
     return history_frame(instrument, retrieve(instrument, start, end))
 
 
+def get_ime_futures_market_watch(*, contract_code: str | None = None) -> pd.DataFrame:
+    """Return one official futures watch snapshot, optionally for an exact code.
+
+    Prices are rials per PriceUnit, TradeValue is rials, and both trade and
+    order-book volumes are contract counts. Source update times use Tehran
+    time. Missing values remain missing. ValueError indicates an invalid or
+    absent code. An unusable provider response raises RuntimeError.
+    """
+    from ._ime_market_watch import futures_watch
+
+    return futures_watch(contract_code)
+
+
 def _public_frame(frame):
     names = {'Date': 'JalaliDate', 'GDate': 'GregorianDate', 'JDate': 'JalaliDate',
              'DeliveryDate': 'DeliveryJalaliDate', 'SettlementDate': 'SettlementJalaliDate',
