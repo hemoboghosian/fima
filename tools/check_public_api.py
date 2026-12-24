@@ -19,7 +19,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_160.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_170.json"
 
 
 def load_baseline():

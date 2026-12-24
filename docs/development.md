@@ -76,8 +76,9 @@ compressed archive bytes across build environments or timestamps.
 
 ## Public API compatibility checks
 
-`test/fixtures/public_api_160.json` records the fima 1.6.0 compatibility baseline. Each
-function is keyed by its primary provider path, with its defining module,
+`test/fixtures/public_api_170.json` records the current fima 1.7.0 compatibility
+baseline. The 1.6.0 baseline is archived in `test/fixtures/public_api_160.json`.
+Each function is keyed by its primary provider path, with its defining module,
 root re-export flag, additional supported paths, ordered parameter names and
 kinds, defaults where present, and resolved type hints. The file also lists
 public provider modules and the supported Codal exception with its base type.

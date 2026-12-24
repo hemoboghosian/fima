@@ -1,11 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 (2026-12-24)
 
-- Add an [IME continuous deposit certificate market-watch snapshot](docs/ime.md#continuous-deposit-certificate-market-watch)
-  with prices, turnover, order-book levels and the exchange's total tradable assets.
-- Add an [IME futures market-watch snapshot](docs/ime.md#futures-market-watch)
-  with current prices, order-book levels, trade statistics and open interest.
+- Add `get_ime_cdc_market_watch(*, symbol=None)` for the
+  [IME continuous deposit certificate board](docs/ime.md#continuous-deposit-certificate-market-watch).
+  Verified coverage includes all 14 currently listed instruments. The snapshot
+  includes prices, certificate volume, transaction count, turnover, bid and
+  ask levels, and IME's total tradable assets. Install a browser with
+  `python -m playwright install chromium` or use installed Chrome or Edge.
+- Add `get_ime_futures_market_watch(*, contract_code=None)` for the
+  [IME futures board](docs/ime.md#futures-market-watch), with prices, contract
+  volume, transaction count, turnover, order-book levels and open interest.
+- Both snapshots preserve source timestamps and keep missing observations
+  distinct from zero. Each call returns one snapshot. IME gives no guaranteed
+  quote delay.
 
 ## 1.6.0 (2026-12-23)
 
