@@ -73,6 +73,7 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         'get_crypto_coins', 'get_crypto_tickers', 'get_crypto_history', 'get_crypto_global',
         'get_cbi_monetary_aggregates', 'get_ifb_bond_yield_instruments', 'get_historical_tickers',
         'get_ime_cdc_instruments', 'get_ime_cdc_history',
+        'get_ime_futures_market_watch',
     }
     for name in BASELINE:
         function = public[name]
