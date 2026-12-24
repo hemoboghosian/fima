@@ -395,6 +395,48 @@ propagate, including errors from mixed null/text goods and columnless empty
 reports. Columnless empty/reversed export results can cause legacy producer
 wrappers to raise KeyError/TypeError.
 
+## Continuous deposit certificate market watch
+
+`get_ime_cdc_market_watch(*, symbol=None)` reads one snapshot from the
+[official board](https://cdn.ime.co.ir/) in a short-lived Chromium session.
+The function checks all returned symbols against the official CDC catalog
+before applying an optional exact `symbol` filter.
+
+```bash
+python -m playwright install chromium
+```
+
+An installed Google Chrome or Microsoft Edge can also provide the browser.
+
+```python
+from fima import get_ime_cdc_market_watch
+
+watch = get_ime_cdc_market_watch()
+print(watch[["Symbol", "LastPrice", "TradeVolume", "TransactionCount", "UpdatedAt"]])
+copper = get_ime_cdc_market_watch(symbol="CopperCthd")
+```
+
+Prices are in Iranian rials per certificate, and `TradeValue` is in rials
+after converting the board's thousand-rial amounts. The current catalog
+provides `CertificateSize` and `CertificateSizeUnit`, including 0.001 coin
+per `GoldCoin` certificate. `ContractID` is the published market-watch ID.
+The historical API selects instruments by exact `Symbol`.
+
+`TransactionCount` counts executions. `TradeVolume` and the three bid and
+ask volume levels count certificates. `TotalTradableAssets` preserves the
+exchange figure labeled total tradable assets. Outstanding certificate
+totals are unavailable from this source.
+
+`UpdatedAt` and `OrdersAt` are source timestamps in Asia/Tehran.
+`FirstTradeTime` and `LastTradeTime` are local times of day. The prior
+closing price carries its own settlement date. Missing values and explicit
+zeros stay distinct, including for quiet instruments with a populated
+book. Use the timestamps to assess freshness. The source supplies no
+reliable market-status flag or guaranteed quote delay.
+
+Unknown exact symbols raise `ValueError`. Browser failures, a missing full
+snapshot and mismatches with the catalog raise `RuntimeError`.
+
 ## Continuous deposit certificate history
 
 The CDC catalog comes from the official IME specifications page.
