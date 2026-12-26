@@ -72,6 +72,7 @@ def test_published_imports_and_signatures_preserved_with_only_approved_additions
         'get_codal_data', 'search_codal_filings', 'fetch_codal_report', 'list_codal_report_types', 'retrieve_codal_batch',
         'get_crypto_coins', 'get_crypto_tickers', 'get_crypto_history', 'get_crypto_global',
         'get_cbi_monetary_aggregates', 'get_ifb_bond_yield_instruments', 'get_historical_tickers',
+        'get_cbi_cpi', 'get_cbi_ppi',
         'get_ime_cdc_instruments', 'get_ime_cdc_history',
         'get_ime_cdc_market_watch', 'get_ime_futures_market_watch',
     }

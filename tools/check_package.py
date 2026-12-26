@@ -20,7 +20,7 @@ import zipfile
 
 ROOT_FILES = {"README.md", "CHANGELOG.md", "LICENSE", "MANIFEST.in", "pyproject.toml"}
 EGG_FILES = {"PKG-INFO", "SOURCES.txt", "dependency_links.txt", "requires.txt", "top_level.txt"}
-CBI_ARCHIVE = {"fima/data/cbi_monetary.csv", "fima/data/cbi_monetary.json"}
+CBI_ARCHIVES = ("cbi_monetary", "cbi_cpi", "cbi_ppi")
 WHEEL_METADATA = {"METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE"}
 
 
@@ -42,16 +42,22 @@ def public_inventory(files, root=None):
     require("fima/Codal.py" not in runtime, "Private Codal.py must not be tracked as runtime")
     require("fima/_cbi_monetary_hybrid.py" not in runtime,
             "The experimental CBI downloader must not be packaged")
-    archive = set(files) & CBI_ARCHIVE
-    if archive:
-        require(archive == CBI_ARCHIVE and root is not None, "CBI archive and provenance manifest required together")
-        meta = json.loads((root / "fima/data/cbi_monetary.json").read_text(encoding="utf-8"))
+    for name in CBI_ARCHIVES:
+        csv_path = f"fima/data/{name}.csv"
+        manifest_path = f"fima/data/{name}.json"
+        pair = {csv_path, manifest_path}
+        if not pair.intersection(files):
+            continue
+        require(pair.issubset(files) and root is not None,
+                f"{name}: CBI archive and provenance manifest required together")
+        meta = json.loads((root / manifest_path).read_text(encoding="utf-8"))
         approval = meta.get("RedistributionApproval") or {}
         require(approval.get("Status") == "MaintainerApproved" and bool(approval.get("Reference")),
                 "CBI archive has no recorded maintainer approval for bundling")
-        digest = hashlib.sha256((root / "fima/data/cbi_monetary.csv").read_bytes()).hexdigest()
+        digest = hashlib.sha256((root / csv_path).read_bytes()).hexdigest()
         require(meta.get("SHA256") == digest, "CBI archive does not match the provenance manifest checksum")
-    return docs, runtime | archive
+        runtime.update(pair)
+    return docs, runtime
 
 
 def check_links(root, docs):

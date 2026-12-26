@@ -63,4 +63,8 @@ packages = ["fima"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-fima = ["data/cbi_monetary.csv", "data/cbi_monetary.json"]
+fima = [
+    "data/cbi_monetary.csv", "data/cbi_monetary.json",
+    "data/cbi_cpi.csv", "data/cbi_cpi.json",
+    "data/cbi_ppi.csv", "data/cbi_ppi.json",
+]

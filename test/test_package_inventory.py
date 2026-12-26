@@ -107,13 +107,14 @@ def test_wheel_inventory_and_source_bytes(tmp_path, source):
         gate.check_wheel(wheel, root, runtime)
 
 
-def test_cbi_archive_requires_pair_permission_and_checksum(source):
+@pytest.mark.parametrize("name", ["cbi_monetary", "cbi_cpi", "cbi_ppi"])
+def test_cbi_archive_requires_pair_permission_and_checksum(source, name):
     import hashlib
     import json
 
     root, original = source
-    csv_path = "fima/data/cbi_monetary.csv"
-    manifest = "fima/data/cbi_monetary.json"
+    csv_path = f"fima/data/{name}.csv"
+    manifest = f"fima/data/{name}.json"
     files = set(original) | {csv_path}
     with pytest.raises(ValueError, match="required together"):
         gate.public_inventory(files, root)

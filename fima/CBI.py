@@ -1,4 +1,4 @@
-"""Official Central Bank of Iran rates and monetary stocks."""
+"""Official Central Bank of Iran rates, price indices and monetary stocks."""
 from typing import Literal as _Literal
 from pathlib import Path as _Path
 import datetime as _dt
@@ -16,7 +16,7 @@ from ._cbi_monetary import load as _load_monetary
 
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
            "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_currencies",
-           "get_cbi_monetary_aggregates"]
+           "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi"]
 
 
 def get_cbi_monetary_aggregates(
@@ -67,6 +67,33 @@ def get_cbi_monetary_aggregates(
         return _load_monetary(start_period, end_period, source_dir)
     from ._cbi_monetary_archive import load
     return load(start_period, end_period)
+
+
+def get_cbi_cpi(start_period: str | None = None, end_period: str | None = None) -> _pd.DataFrame:
+    """Return the bundled CBI urban consumer price index and published rates.
+
+    ``start_period`` and ``end_period`` are inclusive Jalali ``YYYY-MM`` strings.
+    Omit either bound to use the corresponding archive endpoint. The index
+    uses 1400 = 100. Unavailable rates are NaN.
+    Coverage, base year, and source provenance are available in DataFrame attrs.
+    Invalid bounds raise ValueError. Missing archive files raise RuntimeError.
+    """
+    from ._cbi_price_archive import load
+    return load("cpi", start_period, end_period)
+
+
+def get_cbi_ppi(start_period: str | None = None, end_period: str | None = None) -> _pd.DataFrame:
+    """Return the bundled CBI producer price index and published rates.
+
+    ``start_period`` and ``end_period`` are inclusive Jalali ``YYYY-MM`` strings.
+    Omit either bound to use the corresponding archive endpoint. The index
+    uses 1400 = 100. Unavailable rates are NaN.
+    Coverage, base year, and source provenance are available in DataFrame attrs.
+    Invalid bounds raise ValueError. Missing archive files raise RuntimeError.
+    """
+    from ._cbi_price_archive import load
+    return load("ppi", start_period, end_period)
+
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"
 _TIMEOUT = (10, 30)
