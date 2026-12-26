@@ -23,6 +23,8 @@
     "fima.codal.CodalRequestError": "builtins.OSError"
   },
   "functions": {
+    "fima.CBI.get_cbi_cpi": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
+    "fima.CBI.get_cbi_ppi": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
     "fima.CBI.get_cbi_currencies": {"defined_in": "fima.CBI", "root": true, "parameters": [["source", "POSITIONAL_OR_KEYWORD", "'exchange'"]], "annotations": {"return": "pandas.DataFrame", "source": "Literal['exchange', 'ets']"}},
     "fima.CBI.get_cbi_ets_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [["currency", "POSITIONAL_OR_KEYWORD", "None"], ["transaction_type", "POSITIONAL_OR_KEYWORD", "'all'"], ["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"], ["jalali", "KEYWORD_ONLY", "False"]], "annotations": {"currency": "None | list[str] | str | tuple[str, ...]", "end_date": "None | datetime.date | jdatetime.date | str", "jalali": "bool", "return": "pandas.DataFrame", "start_date": "None | datetime.date | jdatetime.date | str", "transaction_type": "Literal['cash', 'transfer', 'all', 'اسکناس', 'حواله']"}},
     "fima.CBI.get_cbi_exchange_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [["currency", "POSITIONAL_OR_KEYWORD", "None"], ["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"], ["jalali", "KEYWORD_ONLY", "False"]], "annotations": {"currency": "None | list[str] | str | tuple[str, ...]", "end_date": "None | datetime.date | jdatetime.date | str", "jalali": "bool", "return": "pandas.DataFrame", "start_date": "None | datetime.date | jdatetime.date | str"}},
@@ -157,5 +159,19 @@
     "coverage_start": "1375-12",
     "coverage_end": "1405-06",
     "csv_sha256": "12f427241e95550590d5a613cce1b96c26633eae2a807d8a3590ce989a042a3f"
+  },
+  "cbi_price_indices": {
+    "cpi": {
+      "row_count": 68,
+      "coverage_start": "1400-01",
+      "coverage_end": "1405-08",
+      "csv_sha256": "70177c84fa9bbe512baa954652b3d149d3d93ef1f90bebca873b4e7a97347f33"
+    },
+    "ppi": {
+      "row_count": 68,
+      "coverage_start": "1400-01",
+      "coverage_end": "1405-08",
+      "csv_sha256": "2d8d25f24bc21242476b041a7b3b0313a0e93ddc27b6c3965c1aef7450a20d19"
+    }
   }
 }

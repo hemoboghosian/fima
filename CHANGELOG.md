@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add offline `get_cbi_cpi()` and `get_cbi_ppi()` with 68 verified headline
+  observations per series from `1400-01` through `1405-08` on base 1400 = 100.
+  The snapshots preserve published rates, missing cells, and report provenance.
+  [CBI price indices](docs/cbi.md#consumer-and-producer-price-indices)
+
 ## 1.7.1 (2026-12-26)
 
 - Add CBI monetary stocks for `1405-01` through `1405-04` and the verified

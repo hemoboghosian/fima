@@ -137,6 +137,76 @@ when exporting the observations. They mark a calculation-base change, and the
 published rates alone cannot establish a rebased CPI history. Conflicting
 monthly observations and unrecognized month labels raise a provider error.
 
+## Consumer and producer price indices
+
+```python
+from fima import get_cbi_cpi, get_cbi_ppi
+
+cpi = get_cbi_cpi("1405-01", "1405-08")
+ppi = get_cbi_ppi()
+```
+
+Both functions accept inclusive `start_period` and `end_period` bounds in
+Jalali ASCII `YYYY-MM`. Omit either bound to use the corresponding archive
+endpoint. Invalid or reversed bounds raise `ValueError`. A valid range with
+no verified observations returns a typed empty DataFrame. Each bundled
+snapshot has **68 consecutive months, `1400-01` through `1405-08`**, with
+**1400 = 100**. CPI covers consumer goods and services in urban Iran. PPI
+covers the producer activities reported for Iran. CBI's special PPI services
+group covers the services for which statistics can be compiled.
+
+| Column | Dtype | Published measure |
+| --- | --- | --- |
+| `JalaliMonth` | pandas `string` | Observation month |
+| `IndexLevel` | `float64` | Headline index in index points |
+| `MonthOverMonthPct` | `float64` | Change from the previous month |
+| `YearOverYearPct` | `float64` | Change from the same month of the previous year |
+| `YearToDateAveragePct` | `float64` | Change in the year-to-date average from the same span of the previous year |
+| `Trailing12MonthAveragePct` | `float64` | Change in the 12-month average from the preceding 12-month average |
+
+Rates use percentage points. A published `*` is represented by `NaN`. The
+reports flag comparisons affected by differences between the 1395 and 1400
+baskets. Fima preserves published rates as printed and leaves unavailable
+rates missing. The existing inflation API remains available for CBI's separate
+inflation tables. These archives cover headline observations for the 1400
+base only.
+
+DataFrame `attrs` includes `BaseYear`, `BaseValue`, `Unit`, `RateUnit`,
+`CoverageDescription`, and `Methodology`. `Provenance` is keyed by month and
+gives the report period, official URL, original filename, SHA-256, PDF page,
+and data row. `MissingPeriods` and `CoverageComplete` describe observed index
+months within the effective bounds. A missing rate does not mark its index
+month as missing. `SourceCoverageStart`, `SourceCoverageEnd`, `CoverageStart`,
+and `CoverageEnd` distinguish the archive from a filtered result. Both
+functions operate offline and report `UpdateStatus="NotChecked"`. A missing
+archive file raises `RuntimeError`. An invalid archive checksum raises
+`ValueError` before filtering.
+
+Sources are the CBI Aban 1405 headline tables on PDF pages **6 and 7** (printed
+pages 5 and 6). Page 6 covers `1400-01` through `1402-12`. Page 7 covers
+`1403-01` through `1405-08`. All 224 published rates in each report reconcile
+with the printed levels within their one-decimal rounding bounds.
+[CPI report](https://www.cbi.ir/page/37334.aspx) · [PPI report](https://www.cbi.ir/page/37335.aspx)
+
+### Maintaining the price-index snapshots
+
+1. Download the latest official CPI and PPI reports. Record each original
+   filename, SHA-256, publisher URL, report month, population or activity
+   coverage, and printed base year. Read the headline index level and four
+   published change columns in the headline tables. Confirm the month and
+   year labels independently of the filename.
+2. Compare overlapping levels and rates to the bundled vintage. Record and
+   investigate changes before approving any restatement. Check comparable
+   rates against the printed levels using their rounding bounds. Keep `*`
+   cells blank in the CSV and leave empty future rows outside the archive.
+3. Update the LF CSV, source and row locators in the JSON, and its CSV
+   checksum. Update the coverage tests, active wheel baseline, and docs.
+   Run the package inventory and fresh-wheel checks with networking blocked.
+
+The distributions include normalized numerical data and provenance under
+maintainer approval. Original reports stay outside the package. Publisher
+redistribution permission is unverified.
+
 ## Normal exchange rates: `get_cbi_exchange_rates(...)`
 
 ```python

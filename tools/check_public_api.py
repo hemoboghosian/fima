@@ -227,18 +227,22 @@ def validate_wheel(root, expected_version):
             f"Unexpected development status: {development_status!r}")
 
 
-def validate_cbi_archive(root, expected):
-    """Call the installed no-argument API with HTTP and networking blocked."""
+def _read_cbi_offline(function):
     import requests
 
-    require(util.find_spec("fima._cbi_monetary_hybrid") is None,
-            "The experimental CBI downloader was installed")
     with ExitStack() as stack:
         for obj, field in ((requests.Session, "request"), (socket.socket, "connect"),
                            (socket.socket, "connect_ex"), (socket, "getaddrinfo")):
             stack.enter_context(patch.object(obj, field, side_effect=AssertionError(
-                "The installed CBI monetary function must not access the network")))
-        df = root.CBI.get_cbi_monetary_aggregates()
+                "The installed CBI archive must not access the network")))
+        return function()
+
+
+def validate_cbi_archive(root, expected):
+    """Call the installed no-argument API with HTTP and networking blocked."""
+    require(util.find_spec("fima._cbi_monetary_hybrid") is None,
+            "The experimental CBI downloader was installed")
+    df = _read_cbi_offline(root.CBI.get_cbi_monetary_aggregates)
     path = resources.files("fima").joinpath("data", "cbi_monetary.csv")
     raw = path.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == expected["csv_sha256"], "Unexpected bundled CBI CSV")
@@ -259,6 +263,32 @@ def validate_cbi_archive(root, expected):
           f"through {df.attrs['CoverageEnd']}")
 
 
+def validate_cbi_price_indices(root, expected_indices):
+    """Check every installed price level and rate, including missing cells."""
+    data = resources.files("fima").joinpath("data")
+    for kind, expected in expected_indices.items():
+        df = _read_cbi_offline(getattr(root.CBI, f"get_cbi_{kind}"))
+        raw = data.joinpath(f"cbi_{kind}.csv").read_bytes()
+        reader = csv.DictReader(raw.decode("utf-8").splitlines())
+        rows = list(reader)
+        require(hashlib.sha256(raw).hexdigest() == expected["csv_sha256"], f"Unexpected CBI {kind} CSV")
+        require(len(df) == len(rows) == expected["row_count"], f"Unexpected CBI {kind} row count")
+        require(df.columns.tolist() == reader.fieldnames and
+                df["JalaliMonth"].tolist() == [row["JalaliMonth"] for row in rows],
+                f"Installed CBI {kind} periods or fields differ from the shipped snapshot")
+        for field in df.columns[1:]:
+            actual = df[field].astype(object).where(df[field].notna(), None).tolist()
+            require(actual == [float(row[field]) if row[field] else None for row in rows],
+                    f"Installed CBI {kind} {field} differs from the shipped snapshot")
+        require(df.attrs["BaseYear"] == 1400 and df.attrs["BaseValue"] == 100
+                and df.attrs["Unit"] == "IndexPoints" and df.attrs["SourceMode"] == "HistoricalArchive"
+                and df.attrs["CoverageStart"] == expected["coverage_start"]
+                and df.attrs["CoverageEnd"] == expected["coverage_end"]
+                and df.attrs["CoverageComplete"] and len(df.attrs["Provenance"]) == len(df),
+                f"Unexpected installed CBI {kind} coverage, provenance or base year")
+        print(f"Verified all {len(df)} bundled CBI {kind.upper()} observations offline through {df.attrs['CoverageEnd']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel-version", required=True, help="Expected installed distribution version")
@@ -269,6 +299,7 @@ def main():
     root = validate_imports(snapshot)
     validate_wheel(root, args.wheel_version)
     validate_cbi_archive(root, snapshot["cbi_monetary"])
+    validate_cbi_price_indices(root, snapshot["cbi_price_indices"])
     print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "
           f"verified {len(snapshot['functions'])} functions, "
           f"{len(snapshot['exceptions'])} exceptions, {len(public_paths(snapshot))} symbol paths and "
