@@ -440,11 +440,11 @@ corrupt content, failed units/headers/identities and unresolved revisions raise
 
 ### Historical snapshot
 
-Fima 1.4.0 includes **75 verified observations** from **1375-12 through
-1405-06**. The snapshot contains one year-end observation for every year from
-1375 through 1404, all twelve months of 1404, and Mordad and Shahrivar 1405.
-Older monthly observations are sparse, and 1405-01 through 1405-04 are absent.
-Missing periods are not interpolated.
+The bundled snapshot includes **82 verified observations** from **1375-12
+through 1405-06**. It contains one year-end observation for every year from
+1375 through 1404, all twelve months of 1404, and every month from Farvardin
+through Shahrivar 1405. Older monthly observations are sparse. Missing
+periods remain absent.
 
 Source: **Central Bank of the Islamic Republic of Iran (CBI)**. The figures
 were extracted from CBI's Annual Reviews, Economic Trends, and Selected Economic
@@ -455,8 +455,21 @@ where needed to explain a revision or a conflicting reported figure. The
 Mordad and Shahrivar headline decisions preserve the evidence from the separate
 CBI monetary developments notes and banking tables.
 
+For `1405-01` through `1405-04`, the detailed monetary, banking-system, and
+summary worksheets agree with the statistical PDF's period-end stocks. The
+PDF banking tables also corroborate the `1403-01`, `1403-02`, and `1403-04`
+workbook comparatives. The monetary developments notes agree on Farvardin
+and Ordibehesht liquidity. For Khordad and Tir the notes give `172971.9` and
+`180048.4`, while the statistical tables give `172977.9` and `180061.9` in
+thousand billion IRR. The archive uses the table figures, which reconcile
+with the published money and quasi-money stocks. Provenance retains both
+figures and their source locations. The reviewed reports provide no
+reconciliation for the differences. The original workbook and statistical
+PDF hashes are recorded. The notes were read from CBI's published pages.
+
 - [CBI Economic Trends catalog](https://www.cbi.ir/category/EconomicTrends_fa.aspx)
-- [CBI 1405 monetary and banking catalog](https://cbi.ir/simplelist/35919.aspx)
+- [CBI 1405 monetary and banking catalog](https://www.cbi.ir/simplelist/35919.aspx)
+- [Farvardin reports](https://www.cbi.ir/simplelist/35920.aspx), [Ordibehesht reports](https://www.cbi.ir/simplelist/35924.aspx), [Khordad reports](https://www.cbi.ir/simplelist/35928.aspx), and [Tir reports](https://www.cbi.ir/simplelist/36726.aspx)
 - [Mordad reports](https://www.cbi.ir/simplelist/36730.aspx) and [Shahrivar reports](https://cbi.ir/simplelist/37351.aspx)
 
 `ArchiveCoverageEnd` and `SourceCoverageEnd` identify the last verified period

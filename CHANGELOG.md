@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add CBI monetary stocks for `1405-01` through `1405-04` and the verified
+  `1403-01`, `1403-02`, and `1403-04` comparatives. The offline snapshot now has
+  82 observations through `1405-06`. Provenance records the conflicting
+  Khordad and Tir liquidity figures in CBI's monetary developments notes.
+  [CBI archive verification](docs/cbi.md#historical-snapshot)
+
 ## 1.7.0 (2026-12-24)
 
 - Add `get_ime_cdc_market_watch(*, symbol=None)` for the
