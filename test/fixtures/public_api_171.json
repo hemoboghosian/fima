@@ -30,6 +30,7 @@
     "fima.CBI.get_cbi_exchange_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [["currency", "POSITIONAL_OR_KEYWORD", "None"], ["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"], ["jalali", "KEYWORD_ONLY", "False"]], "annotations": {"currency": "None | list[str] | str | tuple[str, ...]", "end_date": "None | datetime.date | jdatetime.date | str", "jalali": "bool", "return": "pandas.DataFrame", "start_date": "None | datetime.date | jdatetime.date | str"}},
     "fima.CBI.get_cbi_inflation_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [["frequency", "POSITIONAL_OR_KEYWORD", "'monthly'"]], "annotations": {"frequency": "Literal['monthly', 'annual']", "return": "pandas.DataFrame"}},
     "fima.CBI.get_cbi_monetary_aggregates": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"], ["source_dir", "KEYWORD_ONLY", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "source_dir": "None | pathlib.Path | str", "start_period": "None | str"}},
+    "fima.CBI.get_cbi_monetary_base": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
     "fima.CBI.get_cbi_policy_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
     "fima.Crypto.get_crypto_coins": {"defined_in": "fima.Crypto", "root": true, "parameters": [["search", "POSITIONAL_OR_KEYWORD", "None"], ["active_only", "POSITIONAL_OR_KEYWORD", "True"]], "annotations": {"active_only": "bool", "return": "pandas.DataFrame", "search": "None | str"}},
     "fima.Crypto.get_crypto_global": {"defined_in": "fima.Crypto", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
@@ -159,6 +160,13 @@
     "coverage_start": "1375-12",
     "coverage_end": "1405-06",
     "csv_sha256": "12f427241e95550590d5a613cce1b96c26633eae2a807d8a3590ce989a042a3f"
+  },
+  "cbi_monetary_base": {
+    "row_count": 13,
+    "coverage_start": "1404-01",
+    "coverage_end": "1405-06",
+    "missing_periods": ["1404-07", "1404-08", "1404-09", "1404-10", "1404-11"],
+    "csv_sha256": "ab5b454ce02210e6aca7d6acb09663f7d7ed7f3757926379a3171c082c49232f"
   },
   "cbi_price_indices": {
     "cpi": {

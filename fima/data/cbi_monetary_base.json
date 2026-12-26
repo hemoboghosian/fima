@@ -1,0 +1,195 @@
+{
+  "Series": "MonetaryBase",
+  "Publisher": "Central Bank of the Islamic Republic of Iran",
+  "Unit": "TrillionRials",
+  "SHA256": "ab5b454ce02210e6aca7d6acb09663f7d7ed7f3757926379a3171c082c49232f",
+  "CoverageDescription": "13 verified monthly observations in 1404-01 through 1405-06. Missing 1404-07 through 1404-11.",
+  "RedistributionApproval": {
+    "Status": "MaintainerApproved",
+    "Scope": "Normalized numerical statistics and source provenance only",
+    "Reference": "https://github.com/hemoboghosian/fima/issues/305",
+    "PublisherGrantVerified": false
+  },
+  "Methodology": {
+    "CurrencyInCirculation": "Banknotes and coins held by the public or at banks. Excludes currency held at CBI.",
+    "BankDepositsAtCBI": "Required and sight deposits of banks and credit institutions at CBI. Since 1400, sight deposits include rial balances only. Foreign-currency sight deposits are classified under other CBI liabilities.",
+    "Reclassification": "CBI revised its end-1402 balance sheet after revaluing foreign-currency assets and liabilities. CBI also reclassified monetary-base components using MFSMCG (2016) and the economic-territory principle. The reports present the resulting series from 1400 onward.",
+    "Verification": "Read published end-of-month stocks in each workbook summary and PDF page 1. Reconciled the components against the central bank balance sheet in the workbook and PDF page 3. Source and use totals agree. Checked accounting identities at 0.1 trillion IRR precision with a tolerance of 0.05 trillion IRR per rounded term."
+  },
+  "SourceDiscrepancies": [
+    {
+      "ReportPeriod": "1405-05",
+      "Locator": "Workbook متغیرهای عمده!D9 and D15, and PDF page 1, reserve subtotal rows",
+      "Detail": "Both subtotal labels read ذخایر غیر استقراضی (nonborrowed reserves). The second subtotal, E15:G15, is 12088.3, 12461.5 and 9281.8 in published column order and reconciles to claims on banks plus the monetary-policy operations balance. Other reports label that position borrowed reserves. CBI's intended label for Mordad is unconfirmed. Both reserve series are excluded."
+    },
+    {
+      "ReportPeriods": [
+        "1405-05",
+        "1405-06"
+      ],
+      "Detail": "The supplied PDF hashes differ from the earlier copies recorded in the monetary aggregates manifest. These hashes identify this archive's source files. A change in the published monetary-base values between copies could not be established."
+    }
+  ],
+  "Sources": {
+    "1405-01": {
+      "Workbook": {
+        "Original": "140501.xls",
+        "SourceURL": "https://www.cbi.ir/page/35921.aspx",
+        "SHA256": "2a980d017067a67ca5b1d5588d6139d073755144a64cde7d4dd14c6835d4cc7b",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C52",
+        "PolicyOperationsNote": "C53",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140501.pdf",
+        "SourceURL": "https://www.cbi.ir/page/35922.aspx",
+        "SHA256": "d9a46926bb5e8b34e16c347d084864568d9627c431b0eb47666a7ed8d2400997",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    },
+    "1405-02": {
+      "Workbook": {
+        "Original": "140502.xls",
+        "SourceURL": "https://www.cbi.ir/page/35925.aspx",
+        "SHA256": "996b7e67ecb0989a4fe8a2540678d5dcf8a145958d4a657fa51d1066b859749d",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C52",
+        "PolicyOperationsNote": "C53",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140502.pdf",
+        "SourceURL": "https://www.cbi.ir/page/35926.aspx",
+        "SHA256": "e45735ceffef21d96ed5e84870d424981d6dda884f25dc5e96488f70e894ddcd",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    },
+    "1405-03": {
+      "Workbook": {
+        "Original": "140503.xls",
+        "SourceURL": "https://www.cbi.ir/page/35929.aspx",
+        "SHA256": "f498207d88be02dd4f277ea43ebc5900979c8715e101be6dcc711a831d27431c",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C52",
+        "PolicyOperationsNote": "C53",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140503.pdf",
+        "SourceURL": "https://www.cbi.ir/page/35930.aspx",
+        "SHA256": "487271f88ed49d294ed4a88b27e3fb4d916276c9ccc8c25dd5835b4ad62f58ba",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    },
+    "1405-04": {
+      "Workbook": {
+        "Original": "140504.xls",
+        "SourceURL": "https://www.cbi.ir/page/36727.aspx",
+        "SHA256": "196c680296de673924947bccac9e6ef19094d19c3cfee5c65131a0f2057a2f7b",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C52",
+        "PolicyOperationsNote": "C53",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140504.pdf",
+        "SourceURL": "https://www.cbi.ir/page/36728.aspx",
+        "SHA256": "f7ed5b7b5a5244523ca1742e00db0eb69ae46f311dae49882551558664381044",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    },
+    "1405-05": {
+      "Workbook": {
+        "Original": "140505.xls",
+        "SourceURL": "https://www.cbi.ir/page/36731.aspx",
+        "SHA256": "7ee09de29535c4bffe8109e5b7a7a985ec5166e43ae62cd8e1703fcf91497e03",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C53",
+        "PolicyOperationsNote": "C54",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140505.pdf",
+        "SourceURL": "https://www.cbi.ir/page/36732.aspx",
+        "SHA256": "e36d6205f0d0bb154e0fde755ef23227f018d48bbc6b273172099f014029bf28",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    },
+    "1405-06": {
+      "Workbook": {
+        "Original": "140506.xls",
+        "SourceURL": "https://www.cbi.ir/page/37352.aspx",
+        "SHA256": "1afc54b052675c0fddbd017a9a611139deaadb69ed2b794939e203f81305b703",
+        "SummarySheet": "متغیرهای عمده",
+        "BalanceSheet": "بانك مركزي",
+        "ReclassificationNote": "C52",
+        "PolicyOperationsNote": "C53",
+        "SightDepositsNote": "C49"
+      },
+      "StatisticalPDF": {
+        "Original": "140506.pdf",
+        "SourceURL": "https://www.cbi.ir/page/37353.aspx",
+        "SHA256": "09592209c3ecbbe4853652f857885b43d30a3c72202b72524ec0b51e9479ee50",
+        "SummaryPage": 1,
+        "BalanceSheetPage": 3
+      }
+    }
+  },
+  "Observations": {
+    "1404-01": [
+      {"ReportPeriod":"1405-01","SummaryCells":"E17:E19","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-02": [
+      {"ReportPeriod":"1405-02","SummaryCells":"E17:E19","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-03": [
+      {"ReportPeriod":"1405-03","SummaryCells":"E17:E19","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-04": [
+      {"ReportPeriod":"1405-04","SummaryCells":"E17:E19","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-05": [
+      {"ReportPeriod":"1405-05","SummaryCells":"E18:E20","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-06": [
+      {"ReportPeriod":"1405-06","SummaryCells":"E17:E19","BalanceSheetCells":"G23:G29"}
+    ],
+    "1404-12": [
+      {"ReportPeriod":"1405-01","SummaryCells":"F17:F19","BalanceSheetCells":"H23:H29"},
+      {"ReportPeriod":"1405-02","SummaryCells":"F17:F19","BalanceSheetCells":"H23:H29"},
+      {"ReportPeriod":"1405-03","SummaryCells":"F17:F19","BalanceSheetCells":"H23:H29"},
+      {"ReportPeriod":"1405-04","SummaryCells":"F17:F19","BalanceSheetCells":"H23:H29"},
+      {"ReportPeriod":"1405-05","SummaryCells":"F18:F20","BalanceSheetCells":"H23:H29"},
+      {"ReportPeriod":"1405-06","SummaryCells":"F17:F19","BalanceSheetCells":"H23:H29"}
+    ],
+    "1405-01": [
+      {"ReportPeriod":"1405-01","SummaryCells":"G17:G19","BalanceSheetCells":"I23:I29"}
+    ],
+    "1405-02": [
+      {"ReportPeriod":"1405-02","SummaryCells":"G17:G19","BalanceSheetCells":"I23:I29"}
+    ],
+    "1405-03": [
+      {"ReportPeriod":"1405-03","SummaryCells":"G17:G19","BalanceSheetCells":"I23:I29"}
+    ],
+    "1405-04": [
+      {"ReportPeriod":"1405-04","SummaryCells":"G17:G19","BalanceSheetCells":"I23:I29"}
+    ],
+    "1405-05": [
+      {"ReportPeriod":"1405-05","SummaryCells":"G18:G20","BalanceSheetCells":"I23:I29"}
+    ],
+    "1405-06": [
+      {"ReportPeriod":"1405-06","SummaryCells":"G17:G19","BalanceSheetCells":"I23:I29"}
+    ]
+  }
+}

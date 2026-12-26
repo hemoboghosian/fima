@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add offline `get_cbi_monetary_base()` with 13 verified monthly stocks and
+  their principal components from `1404-01` through `1405-06`. Coverage gaps,
+  CBI's reclassification and report provenance are included.
+  [CBI monetary base](docs/cbi.md#monetary-base)
+
 - Add offline `get_cbi_cpi()` and `get_cbi_ppi()` with 68 verified headline
   observations per series from `1400-01` through `1405-08` on base 1400 = 100.
   The snapshots preserve published rates, missing cells, and report provenance.

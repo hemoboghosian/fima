@@ -16,7 +16,7 @@ from ._cbi_monetary import load as _load_monetary
 
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
            "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_currencies",
-           "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi"]
+           "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi", "get_cbi_monetary_base"]
 
 
 def get_cbi_monetary_aggregates(
@@ -93,6 +93,21 @@ def get_cbi_ppi(start_period: str | None = None, end_period: str | None = None) 
     """
     from ._cbi_price_archive import load
     return load("ppi", start_period, end_period)
+
+
+def get_cbi_monetary_base(start_period: str | None = None, end_period: str | None = None) -> _pd.DataFrame:
+    """Return the bundled CBI monetary base and its uses-side components offline.
+
+    ``start_period`` and ``end_period`` are inclusive Jalali ``YYYY-MM`` strings.
+    Omit either bound to use the corresponding archive endpoint.
+    Returns JalaliMonth (pandas string), MonetaryBase, CurrencyInCirculation,
+    and BankDepositsAtCBI (float64, period-end stocks in 10^12 IRR).
+    DataFrame attrs record coverage, missing months, methodology and provenance.
+    Invalid bounds or archive contents raise ValueError. Missing archive files
+    raise RuntimeError.
+    """
+    from ._cbi_monetary_base_archive import load
+    return load(start_period, end_period)
 
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"
