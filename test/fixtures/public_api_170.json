@@ -153,9 +153,9 @@
     "fima.codal_reports.get_codal_tables": {"defined_in": "fima.codal_reports", "root": true, "parameters": [["report", "POSITIONAL_OR_KEYWORD"]], "annotations": {"report": "dict", "return": "list[dict]"}}
   },
   "cbi_monetary": {
-    "row_count": 82,
+    "row_count": 75,
     "coverage_start": "1375-12",
     "coverage_end": "1405-06",
-    "csv_sha256": "12f427241e95550590d5a613cce1b96c26633eae2a807d8a3590ce989a042a3f"
+    "csv_sha256": "3753a1998f92e5cce52304f7a57491f02d0496989c4a7470614c0bf4b786ce5a"
   }
 }
