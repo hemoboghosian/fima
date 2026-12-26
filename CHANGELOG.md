@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.7.1 (2026-12-26)
 
 - Add CBI monetary stocks for `1405-01` through `1405-04` and the verified
   `1403-01`, `1403-02`, and `1403-04` comparatives. The offline snapshot now has
-  82 observations through `1405-06`. Provenance records the conflicting
+  82 observations, including all 18 months from `1404-01` through `1405-06`.
+  Provenance records the conflicting
   Khordad and Tir liquidity figures in CBI's monetary developments notes.
   [CBI archive verification](docs/cbi.md#historical-snapshot)
 
