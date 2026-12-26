@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add offline `get_cbi_quarterly_gdp()` with 40 verified quarters from
+  `1395-Q1` through `1404-Q4`. Includes GDP, GDP excluding oil and major-sector
+  value added at current and constant 1400 basic prices.
+  [CBI quarterly GDP](docs/cbi.md#quarterly-gdp)
+
 - Add offline `get_cbi_monetary_base()` with 13 verified monthly stocks and
   their principal components from `1404-01` through `1405-06`. Coverage gaps,
   CBI's reclassification and report provenance are included.

@@ -68,4 +68,5 @@ fima = [
     "data/cbi_cpi.csv", "data/cbi_cpi.json",
     "data/cbi_ppi.csv", "data/cbi_ppi.json",
     "data/cbi_monetary_base.csv", "data/cbi_monetary_base.json",
+    "data/cbi_quarterly_gdp.csv", "data/cbi_quarterly_gdp.json",
 ]

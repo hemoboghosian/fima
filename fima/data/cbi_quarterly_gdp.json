@@ -1,0 +1,116 @@
+{
+  "Series": "QuarterlyGDP",
+  "Publisher": "Central Bank of the Islamic Republic of Iran",
+  "Country": "IRN",
+  "Unit": "BillionRials",
+  "ValuationBasis": "BasicPrices",
+  "AccountsApproach": "Production",
+  "SeasonallyAdjusted": false,
+  "RealBaseYear": 1400,
+  "PriceBasis": {
+    "Nominal": "CurrentPrices",
+    "Real": "ConstantPrices"
+  },
+  "SHA256": "6cfa271973a99ad0841f9bbc5f78b8ba8b0d0b4bdd013abfca2b97952f919aed",
+  "CoverageDescription": "40 consecutive quarterly observations from 1395-Q1 through 1404-Q4.",
+  "RedistributionApproval": {
+    "Status": "MaintainerApproved",
+    "Scope": "Normalized numerical statistics and source provenance only",
+    "Reference": "https://github.com/hemoboghosian/fima/issues/307",
+    "PublisherGrantVerified": false
+  },
+  "Methodology": {
+    "Framework": "SNA 2008, Quarterly National Accounts Manual 2015 and ISIC Rev. 4, as identified by CBI.",
+    "Valuation": "Production-side GDP equals the sum of basic-price gross value added of the four major groups. GDP excluding oil omits the oil and gas group. Values are quarterly flows.",
+    "Agriculture": "Agriculture, forestry and fishing.",
+    "OilAndGas": "CBI's oil and gas group.",
+    "IndustryAndMining": "CBI's industries and mines group includes mining outside oil and gas, manufacturing, utilities, water and waste services, and construction.",
+    "Services": "CBI's services group.",
+    "Precision": "Whole billion IRR as displayed in the workbook and reported in the PDFs. Amounts are independently rounded. Workbook calculations retain fractional precision.",
+    "RevisionStatus": "This is the 1405 workbook vintage corroborated by the Mordad 1405 national accounts report. The 1404 release marks that year preliminary. Source observations may be revised."
+  },
+  "Verification": {
+    "HistoricalTables": "Compared 400 quarterly workbook cells to the 1395–1404 report's two production tables. Those tables print total GDP and the four sector values.",
+    "ExcludingOil": "Used the workbook's published non-oil cells throughout. Verified each against total GDP less oil and gas at workbook precision. The long PDF corroborates that relationship using rounded totals and oil and gas. The preliminary 1404 PDF also directly prints both non-oil series for all four quarters of 1404.",
+    "Overlap": "All 48 comparable quarterly cells for 1404 and 24 comparable annual cells for 1403–1404 agree with the preliminary 1404 PDF. Annual comparisons are verification evidence only."
+  },
+  "SourceDiscrepancies": [],
+  "Sources": {
+    "Workbook": {
+      "Original": "Quarterly_National_Accounts_1400 (1395-1404).xlsx",
+      "SourceURL": "https://www.cbi.ir/page/12297.aspx",
+      "SHA256": "b9ff39fdbfe332fcd01300ef5809b4e57011a31515cbf3881e5f99609fe023ee",
+      "DatasetID": "IRN_CBI_QNA_GDP",
+      "MetadataSheet": "فراداده",
+      "NominalSheet": "جاری-تولید",
+      "RealSheet": "ثابت-تولید",
+      "Columns": {
+        "GDP": "Y",
+        "GDPExcludingOil": "Z",
+        "Agriculture": "D",
+        "OilAndGas": "E",
+        "IndustryAndMining": "F",
+        "Services": "L"
+      }
+    },
+    "HistoricalPDF": {
+      "Original": "حسابهای ملی فصلی 100=1400.pdf",
+      "SourceURL": "https://www.cbi.ir/page/12104.aspx",
+      "SHA256": "39d49d7ba25ca5b8f025afa8cd9cb5ad846401c895bbfa34c684f90ac4945335",
+      "ReportPeriod": "1405-05",
+      "NominalPage": 74,
+      "RealPage": 75,
+      "Locator": "Production tables, physical PDF pages. Quarter position is chronological from 1395-Q1."
+    },
+    "Preliminary1404PDF": {
+      "Original": "گزارش کامل سال 1404.pdf",
+      "SourceURL": "https://www.cbi.ir/page/17305.aspx",
+      "SHA256": "a7c3cdf6525f08c89fb32fe84e4c8f02c8688695f58f456c6989c033724a4aae",
+      "NominalPage": 8,
+      "RealPage": 11,
+      "Locator": "Production tables, physical PDF pages. Quarter position is within 1404 and excludes annual columns."
+    }
+  },
+  "Observations": {
+    "1395-Q1": {"WorkbookRow":5,"HistoricalPDFQuarter":1},
+    "1395-Q2": {"WorkbookRow":6,"HistoricalPDFQuarter":2},
+    "1395-Q3": {"WorkbookRow":7,"HistoricalPDFQuarter":3},
+    "1395-Q4": {"WorkbookRow":8,"HistoricalPDFQuarter":4},
+    "1396-Q1": {"WorkbookRow":9,"HistoricalPDFQuarter":5},
+    "1396-Q2": {"WorkbookRow":10,"HistoricalPDFQuarter":6},
+    "1396-Q3": {"WorkbookRow":11,"HistoricalPDFQuarter":7},
+    "1396-Q4": {"WorkbookRow":12,"HistoricalPDFQuarter":8},
+    "1397-Q1": {"WorkbookRow":13,"HistoricalPDFQuarter":9},
+    "1397-Q2": {"WorkbookRow":14,"HistoricalPDFQuarter":10},
+    "1397-Q3": {"WorkbookRow":15,"HistoricalPDFQuarter":11},
+    "1397-Q4": {"WorkbookRow":16,"HistoricalPDFQuarter":12},
+    "1398-Q1": {"WorkbookRow":17,"HistoricalPDFQuarter":13},
+    "1398-Q2": {"WorkbookRow":18,"HistoricalPDFQuarter":14},
+    "1398-Q3": {"WorkbookRow":19,"HistoricalPDFQuarter":15},
+    "1398-Q4": {"WorkbookRow":20,"HistoricalPDFQuarter":16},
+    "1399-Q1": {"WorkbookRow":21,"HistoricalPDFQuarter":17},
+    "1399-Q2": {"WorkbookRow":22,"HistoricalPDFQuarter":18},
+    "1399-Q3": {"WorkbookRow":23,"HistoricalPDFQuarter":19},
+    "1399-Q4": {"WorkbookRow":24,"HistoricalPDFQuarter":20},
+    "1400-Q1": {"WorkbookRow":25,"HistoricalPDFQuarter":21},
+    "1400-Q2": {"WorkbookRow":26,"HistoricalPDFQuarter":22},
+    "1400-Q3": {"WorkbookRow":27,"HistoricalPDFQuarter":23},
+    "1400-Q4": {"WorkbookRow":28,"HistoricalPDFQuarter":24},
+    "1401-Q1": {"WorkbookRow":29,"HistoricalPDFQuarter":25},
+    "1401-Q2": {"WorkbookRow":30,"HistoricalPDFQuarter":26},
+    "1401-Q3": {"WorkbookRow":31,"HistoricalPDFQuarter":27},
+    "1401-Q4": {"WorkbookRow":32,"HistoricalPDFQuarter":28},
+    "1402-Q1": {"WorkbookRow":33,"HistoricalPDFQuarter":29},
+    "1402-Q2": {"WorkbookRow":34,"HistoricalPDFQuarter":30},
+    "1402-Q3": {"WorkbookRow":35,"HistoricalPDFQuarter":31},
+    "1402-Q4": {"WorkbookRow":36,"HistoricalPDFQuarter":32},
+    "1403-Q1": {"WorkbookRow":37,"HistoricalPDFQuarter":33},
+    "1403-Q2": {"WorkbookRow":38,"HistoricalPDFQuarter":34},
+    "1403-Q3": {"WorkbookRow":39,"HistoricalPDFQuarter":35},
+    "1403-Q4": {"WorkbookRow":40,"HistoricalPDFQuarter":36},
+    "1404-Q1": {"WorkbookRow":41,"HistoricalPDFQuarter":37,"Preliminary1404PDFQuarter":1},
+    "1404-Q2": {"WorkbookRow":42,"HistoricalPDFQuarter":38,"Preliminary1404PDFQuarter":2},
+    "1404-Q3": {"WorkbookRow":43,"HistoricalPDFQuarter":39,"Preliminary1404PDFQuarter":3},
+    "1404-Q4": {"WorkbookRow":44,"HistoricalPDFQuarter":40,"Preliminary1404PDFQuarter":4}
+  }
+}

@@ -272,7 +272,8 @@ def test_public_api_signature_exports_and_import_without_network():
     assert set(namespace) - {'__builtins__'} == {
         'get_cbi_policy_rates', 'get_cbi_inflation_rates',
         'get_cbi_exchange_rates', 'get_cbi_ets_rates', 'get_cbi_currencies',
-        'get_cbi_monetary_aggregates', 'get_cbi_cpi', 'get_cbi_ppi', 'get_cbi_monetary_base'}
+        'get_cbi_monetary_aggregates', 'get_cbi_cpi', 'get_cbi_ppi', 'get_cbi_monetary_base',
+        'get_cbi_quarterly_gdp'}
     subprocess.run([sys.executable, '-c', '''
 import requests
 def fail(*args, **kwargs):

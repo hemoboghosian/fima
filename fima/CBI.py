@@ -1,4 +1,4 @@
-"""Official Central Bank of Iran rates, price indices and monetary stocks."""
+"""Official Central Bank of Iran rates, price indices, monetary stocks and GDP."""
 from typing import Literal as _Literal
 from pathlib import Path as _Path
 import datetime as _dt
@@ -16,7 +16,8 @@ from ._cbi_monetary import load as _load_monetary
 
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
            "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_currencies",
-           "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi", "get_cbi_monetary_base"]
+           "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi", "get_cbi_monetary_base",
+           "get_cbi_quarterly_gdp"]
 
 
 def get_cbi_monetary_aggregates(
@@ -107,6 +108,21 @@ def get_cbi_monetary_base(start_period: str | None = None, end_period: str | Non
     raise RuntimeError.
     """
     from ._cbi_monetary_base_archive import load
+    return load(start_period, end_period)
+
+
+def get_cbi_quarterly_gdp(start_period: str | None = None, end_period: str | None = None) -> _pd.DataFrame:
+    """Return bundled CBI quarterly GDP and sector value added offline.
+
+    ``start_period`` and ``end_period`` are inclusive Jalali ``YYYY-Qn`` strings
+    (Q1 through Q4). Omitted bounds use the corresponding archive endpoints.
+    Returns JalaliQuarter (pandas string) and nominal and real basic-price
+    GDP, GDP excluding oil, and major sector value added (int64 billion IRR).
+    Real values use constant 1400 prices. Values are seasonally unadjusted.
+    DataFrame attrs record coverage, methodology and source provenance.
+    Invalid bounds or archive values raise ValueError. Missing files raise RuntimeError.
+    """
+    from ._cbi_quarterly_gdp_archive import load
     return load(start_period, end_period)
 
 
