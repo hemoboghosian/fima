@@ -238,19 +238,23 @@ def _read_cbi_offline(function):
         return function()
 
 
-def validate_cbi_archive(root, expected):
+def validate_cbi_archive(root, expected, *, monetary_base=False):
     """Call the installed no-argument API with HTTP and networking blocked."""
     require(util.find_spec("fima._cbi_monetary_hybrid") is None,
             "The experimental CBI downloader was installed")
-    df = _read_cbi_offline(root.CBI.get_cbi_monetary_aggregates)
-    path = resources.files("fima").joinpath("data", "cbi_monetary.csv")
+    function = root.CBI.get_cbi_monetary_base if monetary_base else root.CBI.get_cbi_monetary_aggregates
+    filename = "cbi_monetary_base.csv" if monetary_base else "cbi_monetary.csv"
+    path = resources.files("fima").joinpath("data", filename)
+    df = _read_cbi_offline(function)
     raw = path.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == expected["csv_sha256"], "Unexpected bundled CBI CSV")
-    rows = list(csv.DictReader(raw.decode("utf-8").splitlines()))
+    reader = csv.DictReader(raw.decode("utf-8").splitlines())
+    rows = list(reader)
     require(len(df) == len(rows) == expected["row_count"], "Unexpected CBI monetary row count")
-    require(df["JalaliMonth"].tolist() == [row["JalaliMonth"] for row in rows],
-            "Installed CBI dates do not match the shipped snapshot")
-    for stock in ("Liquidity", "Money", "QuasiMoney"):
+    require(df.columns.tolist() == reader.fieldnames and
+            df["JalaliMonth"].tolist() == [row["JalaliMonth"] for row in rows],
+            "Installed CBI dates or columns do not match the shipped snapshot")
+    for stock in df.columns[1:]:
         require(df[stock].tolist() == [float(row[stock]) for row in rows],
                 f"Installed CBI {stock} does not match the shipped snapshot")
     require(df.attrs["Unit"] == "TrillionRials" and df.attrs["SourceMode"] == "HistoricalArchive"
@@ -259,7 +263,11 @@ def validate_cbi_archive(root, expected):
             "Unexpected installed CBI unit or coverage")
     require(len(df.attrs["Provenance"]) == len(df) and df.attrs["UpdateStatus"] == "NotChecked",
             "Installed CBI provenance or offline status is missing")
-    print(f"Verified all {len(df)} bundled CBI monetary observations offline "
+    if monetary_base:
+        require(df.attrs["MissingPeriods"] == expected["missing_periods"] and not df.attrs["CoverageComplete"]
+                and df.attrs["ArchiveSHA256"] == expected["csv_sha256"],
+                "Unexpected installed CBI monetary base gaps or checksum")
+    print(f"Verified all {len(df)} bundled CBI {'monetary base' if monetary_base else 'monetary'} observations offline "
           f"through {df.attrs['CoverageEnd']}")
 
 
@@ -299,6 +307,7 @@ def main():
     root = validate_imports(snapshot)
     validate_wheel(root, args.wheel_version)
     validate_cbi_archive(root, snapshot["cbi_monetary"])
+    validate_cbi_archive(root, snapshot["cbi_monetary_base"], monetary_base=True)
     validate_cbi_price_indices(root, snapshot["cbi_price_indices"])
     print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "
           f"verified {len(snapshot['functions'])} functions, "

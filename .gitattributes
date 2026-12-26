@@ -2,3 +2,4 @@
 fima/data/cbi_monetary.csv text eol=lf
 fima/data/cbi_cpi.csv text eol=lf
 fima/data/cbi_ppi.csv text eol=lf
+fima/data/cbi_monetary_base.csv text eol=lf

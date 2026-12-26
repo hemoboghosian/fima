@@ -5,7 +5,7 @@
 `fima.CBI` provides official data from the Central Bank of the Islamic Republic
 of Iran. Its online series cover policy and interest rates, inflation, normal
 exchange rates, and the separate electronic currency trading system (ETS).
-[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks.
+[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks. The [monetary base](#monetary-base) and [headline price indices](#consumer-and-producer-price-indices) are available from bundled archives.
 
 ## Policy rates: `get_cbi_policy_rates()`
 
@@ -545,5 +545,89 @@ PDF hashes are recorded. The notes were read from CBI's published pages.
 `ArchiveCoverageEnd` and `SourceCoverageEnd` identify the last verified period
 in the snapshot. `CoverageEnd` identifies the last period returned after
 filtering. `UpdateStatus="NotChecked"` and `LastCheckedAt=None` mean no freshness
-check was made. Monetary base is not included. **New observations require a
+check was made. **New observations require a
 Fima package update**. Calls do not download data or check for newer reports.
+
+## Monetary base
+
+```python
+from fima import get_cbi_monetary_base
+
+stocks = get_cbi_monetary_base("1404-12", "1405-06")
+```
+
+`start_period` and `end_period` are inclusive Jalali ASCII `YYYY-MM` bounds.
+Omit either bound to use the corresponding archive endpoint. The result is a
+chronological pandas DataFrame with a RangeIndex. Invalid bounds or archive
+values raise `ValueError`. Missing archive files raise `RuntimeError`.
+
+| Column | Dtype | Meaning |
+| --- | --- | --- |
+| `JalaliMonth` | `string` | Observation month |
+| `MonetaryBase` | `float64` | Total monetary base (پایه پولی) |
+| `CurrencyInCirculation` | `float64` | Notes and coin held by the public or banks, excluding CBI's own holdings (اسکناس و مسکوک در جریان) |
+| `BankDepositsAtCBI` | `float64` | Required and sight deposits of banks and credit institutions at CBI (سپرده‌های بانک‌ها و مؤسسات اعتباری نزد بانک مرکزی) |
+
+Stocks are period-end balances in thousand billion IRR (`Unit="TrillionRials"`).
+The 13 observations cover `1404-01` through `1404-06` and `1404-12` through
+`1405-06`. The unfiltered result lists `1404-07` through `1404-11` in
+`attrs["MissingPeriods"]`. Dates are never filled. Explicit bounds may
+include additional gaps. A valid range with no observations returns a typed
+empty frame. The bounds used, source and returned coverage, `CoverageComplete`,
+archive checksum, methodology and any source discrepancies are in `attrs`.
+`UpdateStatus="NotChecked"` and `LastCheckedAt=None` describe the offline snapshot.
+
+CBI's monetary summary and central bank balance-sheet notes report that
+foreign-currency revaluation led to a revision of its end-1402 balance sheet.
+CBI reclassified the monetary base using the IMF's MFSMCG (2016) and the
+economic-territory principle. The reports present restated values from 1400.
+Since 1400, the sight-deposit component has included rial deposits only.
+Foreign-currency sight deposits moved to other CBI liabilities.
+CBI's Shahrivar note discusses changes in required deposits and presents
+adjusted growth as a counterfactual. The archive uses the published
+period-end balances. [CBI's Shahrivar growth note](https://www.cbi.ir/page/37355.aspx)
+
+The six report pairs agree on the bundled stocks, including all six Esfand
+1404 comparisons. In Mordad 1405, both the workbook and PDF label two
+source-side subtotals as nonborrowed reserves. The second matches claims
+on banks plus the monetary-policy operations balance, the position labelled
+borrowed reserves in the other reports. CBI's intended label is unconfirmed,
+so both reserve series remain excluded. The operations line can include
+outright purchases of government Islamic securities as well as net repo.
+The newly supplied Mordad and Shahrivar PDFs also have different hashes
+from the copies used for the monetary aggregates archive. Their prior
+monetary-base values were unavailable for a vintage comparison.
+
+### Maintaining the monetary-base archive
+
+1. Download the workbook and statistical PDF for each report from the
+   [CBI monetary and banking statistics catalog](https://www.cbi.ir/simplelist/35919.aspx).
+   Record the official URLs, SHA-256 of the original files and report period.
+   Keep both originals out of the repository and distributions.
+2. Read the period-end stock columns in the workbook's `متغیرهای عمده`
+   summary and cross-check PDF page 1. Confirm the month, year and thousand
+   billion IRR unit. Cross-check currency and deposits against the
+   `بانك مركزي` balance sheet and PDF page 3, including the classification
+   notes. Use the published stocks directly.
+3. Check that the source and use totals agree and reconcile their subtotals.
+   Check that currency in circulation equals currency held by the public
+   plus currency at banks, that required plus sight deposits equal the
+   published deposit total, and that currency in circulation plus deposits
+   equals the base. Allow 0.05 trillion IRR per independently rounded term
+   (0.15 for a total and two components). Record conflicting sources and
+   preserve verified vintages. Leave unverified periods absent.
+4. Update `fima/data/cbi_monetary_base.csv` with verified one-decimal stocks
+   and LF line endings. Update the JSON's checksum, coverage, provenance
+   and source discrepancies. Run the deterministic archive tests and the
+   installed-wheel API check with networking disabled. The redistribution
+   scope covers normalized figures and provenance. Publisher permission
+   for original reports has not been verified.
+
+The per-period `Provenance` entries link to the original CBI Excel and PDF files
+and identify the verified cells and pages.
+[Farvardin](https://www.cbi.ir/simplelist/35920.aspx),
+[Ordibehesht](https://www.cbi.ir/simplelist/35924.aspx),
+[Khordad](https://www.cbi.ir/simplelist/35928.aspx),
+[Tir](https://www.cbi.ir/simplelist/36726.aspx),
+[Mordad](https://www.cbi.ir/simplelist/36730.aspx),
+[Shahrivar](https://www.cbi.ir/simplelist/37351.aspx)

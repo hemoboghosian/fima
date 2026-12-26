@@ -331,7 +331,7 @@ def test_invalid_transaction_and_unknown_currency(provider):
 def test_all_public_exports_and_signatures():
     names = {'get_cbi_policy_rates', 'get_cbi_inflation_rates', 'get_cbi_exchange_rates',
              'get_cbi_ets_rates', 'get_cbi_currencies', 'get_cbi_monetary_aggregates',
-             'get_cbi_cpi', 'get_cbi_ppi'}
+             'get_cbi_cpi', 'get_cbi_ppi', 'get_cbi_monetary_base'}
     assert set(CBI.__all__) == names
     for name in names:
         assert getattr(fima, name) is getattr(CBI, name)
