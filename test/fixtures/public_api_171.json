@@ -31,6 +31,7 @@
     "fima.CBI.get_cbi_inflation_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [["frequency", "POSITIONAL_OR_KEYWORD", "'monthly'"]], "annotations": {"frequency": "Literal['monthly', 'annual']", "return": "pandas.DataFrame"}},
     "fima.CBI.get_cbi_monetary_aggregates": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"], ["source_dir", "KEYWORD_ONLY", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "source_dir": "None | pathlib.Path | str", "start_period": "None | str"}},
     "fima.CBI.get_cbi_monetary_base": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
+    "fima.CBI.get_cbi_quarterly_gdp": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
     "fima.CBI.get_cbi_policy_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
     "fima.Crypto.get_crypto_coins": {"defined_in": "fima.Crypto", "root": true, "parameters": [["search", "POSITIONAL_OR_KEYWORD", "None"], ["active_only", "POSITIONAL_OR_KEYWORD", "True"]], "annotations": {"active_only": "bool", "return": "pandas.DataFrame", "search": "None | str"}},
     "fima.Crypto.get_crypto_global": {"defined_in": "fima.Crypto", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
@@ -167,6 +168,12 @@
     "coverage_end": "1405-06",
     "missing_periods": ["1404-07", "1404-08", "1404-09", "1404-10", "1404-11"],
     "csv_sha256": "ab5b454ce02210e6aca7d6acb09663f7d7ed7f3757926379a3171c082c49232f"
+  },
+  "cbi_quarterly_gdp": {
+    "row_count": 40,
+    "coverage_start": "1395-Q1",
+    "coverage_end": "1404-Q4",
+    "csv_sha256": "6cfa271973a99ad0841f9bbc5f78b8ba8b0d0b4bdd013abfca2b97952f919aed"
   },
   "cbi_price_indices": {
     "cpi": {

@@ -107,7 +107,7 @@ def test_wheel_inventory_and_source_bytes(tmp_path, source):
         gate.check_wheel(wheel, root, runtime)
 
 
-@pytest.mark.parametrize("name", ["cbi_monetary", "cbi_cpi", "cbi_ppi", "cbi_monetary_base"])
+@pytest.mark.parametrize("name", ["cbi_monetary", "cbi_cpi", "cbi_ppi", "cbi_monetary_base", "cbi_quarterly_gdp"])
 def test_cbi_archive_requires_pair_permission_and_checksum(source, name):
     import hashlib
     import json

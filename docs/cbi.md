@@ -5,7 +5,7 @@
 `fima.CBI` provides official data from the Central Bank of the Islamic Republic
 of Iran. Its online series cover policy and interest rates, inflation, normal
 exchange rates, and the separate electronic currency trading system (ETS).
-[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks. The [monetary base](#monetary-base) and [headline price indices](#consumer-and-producer-price-indices) are available from bundled archives.
+[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks. The [monetary base](#monetary-base), [headline price indices](#consumer-and-producer-price-indices) and [quarterly GDP](#quarterly-gdp) are available from bundled archives.
 
 ## Policy rates: `get_cbi_policy_rates()`
 
@@ -631,3 +631,78 @@ and identify the verified cells and pages.
 [Tir](https://www.cbi.ir/simplelist/36726.aspx),
 [Mordad](https://www.cbi.ir/simplelist/36730.aspx),
 [Shahrivar](https://www.cbi.ir/simplelist/37351.aspx)
+
+## Quarterly GDP
+
+```python
+from fima import get_cbi_quarterly_gdp
+
+gdp = get_cbi_quarterly_gdp("1403-Q1", "1404-Q4")
+```
+
+The archive covers all 40 quarters from `1395-Q1` through `1404-Q4`.
+`start_period` and `end_period` are inclusive Jalali ASCII `YYYY-Qn` strings.
+Q1 begins in Farvardin. Each omitted bound defaults to the corresponding
+archive endpoint. Results use chronological order and a RangeIndex. Invalid
+bounds or archive values raise `ValueError`. Missing archive files raise
+`RuntimeError`. A valid range with no observations returns a typed empty frame.
+
+`JalaliQuarter` uses pandas `string`. All 12 value columns use `int64` and
+the published display precision of whole billion IRR (`Unit="BillionRials"`).
+The nominal columns are at current prices and the real columns at constant
+1400 prices. Each amount is a seasonally unadjusted quarterly flow.
+
+| Nominal column | Real column | Production-side measure |
+| --- | --- | --- |
+| `NominalGDP` | `RealGDP` | GDP at basic prices |
+| `NominalGDPExcludingOil` | `RealGDPExcludingOil` | GDP at basic prices excluding oil and gas |
+| `NominalAgriculture` | `RealAgriculture` | Gross value added of agriculture, forestry and fishing |
+| `NominalOilAndGas` | `RealOilAndGas` | Gross value added of oil and gas |
+| `NominalIndustryAndMining` | `RealIndustryAndMining` | Gross value added of CBI's industry and mining group, which includes utilities and construction |
+| `NominalServices` | `RealServices` | Gross value added of services |
+
+CBI's metadata identifies SNA 2008, the Quarterly National Accounts Manual
+2015 and ISIC Rev. 4. The four groups add to basic-price GDP. Market-price
+GDP also incorporates taxes less subsidies on products and is outside this
+production series. The 1404 report labels that year preliminary. The archive
+contains the published levels from the current-base workbook vintage.
+[CBI workbook and metadata](https://www.cbi.ir/page/12297.aspx)
+
+`attrs` contains price and valuation bases, adjustment status, archive
+checksum, requested and source coverage, and `MissingPeriods` for quarterly
+gaps within the selected bounds. `Sources` records official links, original
+file hashes and table locations. `Provenance` maps each returned quarter to
+its workbook row and PDF positions. `UpdateStatus="NotChecked"` indicates
+that calls read the fixed archive offline.
+
+The two historical PDF tables print GDP and the four sector values for each
+quarter. All 400 matching cells agree with the workbook at its displayed
+precision. The workbook separately prints GDP excluding oil for every
+quarter. Those levels reconcile with the workbook's total GDP and oil and
+gas values, and with the historical PDF's rounded totals and oil and gas
+values. The preliminary 1404 PDF also prints the non-oil series for all four
+quarters of 1404. All 48 comparable quarterly values and 24 annual figures
+for 1403–1404 agree with the workbook. The annual figures serve only as
+cross-checks. [Historical report](https://www.cbi.ir/page/12104.aspx) ·
+[Preliminary 1404 report](https://www.cbi.ir/page/17305.aspx)
+
+### Maintaining the quarterly GDP archive
+
+1. Download the original workbook and statistical PDFs from CBI. Record their
+   SHA-256 hashes, official URLs, report vintage and the production table
+   locations. Keep the originals out of the repository and distributions.
+2. Verify the workbook metadata and production columns for current and
+   constant 1400 prices, basic valuation, and unadjusted quarters. Read
+   the published cells and compare them with the PDFs at whole-billion
+   precision. Check overlapping editions for revisions and record any
+   discrepancies with their source locations before changing bundled values.
+3. Check that the four sector amounts sum to GDP and that GDP excluding oil
+   plus oil and gas sums to GDP for each price basis. Check the underlying
+   workbook values before rounding. At published precision allow half a
+   billion IRR per rounded term, including the total. For integer values
+   this allows residuals of up to two billion and one billion respectively.
+4. Update `fima/data/cbi_quarterly_gdp.csv` with verified levels and LF line
+   endings. Update the JSON checksum, coverage and provenance, and run the
+   archive tests and installed-wheel offline check. The redistribution
+   scope covers normalized figures and provenance. Publisher permission
+   for original reports has not been verified.

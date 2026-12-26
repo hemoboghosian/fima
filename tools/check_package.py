@@ -20,7 +20,7 @@ import zipfile
 
 ROOT_FILES = {"README.md", "CHANGELOG.md", "LICENSE", "MANIFEST.in", "pyproject.toml"}
 EGG_FILES = {"PKG-INFO", "SOURCES.txt", "dependency_links.txt", "requires.txt", "top_level.txt"}
-CBI_ARCHIVES = ("cbi_monetary", "cbi_cpi", "cbi_ppi", "cbi_monetary_base")
+CBI_ARCHIVES = ("cbi_monetary", "cbi_cpi", "cbi_ppi", "cbi_monetary_base", "cbi_quarterly_gdp")
 WHEEL_METADATA = {"METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE"}
 
 
