@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add offline `get_cbi_open_market_operations()` with 36 verified CBI auctions
+  from `1405-01-17` through `1405-09-16`, including repo flows, outstanding
+  balances, rates, and reported outright purchases.
+  [CBI open market operations](docs/cbi.md#open-market-operations)
+
 - Add offline `get_cbi_quarterly_gdp()` with 40 verified quarters from
   `1395-Q1` through `1404-Q4`. Includes GDP, GDP excluding oil and major-sector
   value added at current and constant 1400 basic prices.

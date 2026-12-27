@@ -1,4 +1,4 @@
-"""Official Central Bank of Iran rates, price indices, monetary stocks and GDP."""
+"""Official Central Bank of Iran rates, prices, monetary statistics and GDP."""
 from typing import Literal as _Literal
 from pathlib import Path as _Path
 import datetime as _dt
@@ -17,7 +17,7 @@ from ._cbi_monetary import load as _load_monetary
 __all__ = ["get_cbi_policy_rates", "get_cbi_inflation_rates",
            "get_cbi_exchange_rates", "get_cbi_ets_rates", "get_cbi_currencies",
            "get_cbi_monetary_aggregates", "get_cbi_cpi", "get_cbi_ppi", "get_cbi_monetary_base",
-           "get_cbi_quarterly_gdp"]
+           "get_cbi_quarterly_gdp", "get_cbi_open_market_operations"]
 
 
 def get_cbi_monetary_aggregates(
@@ -124,6 +124,21 @@ def get_cbi_quarterly_gdp(start_period: str | None = None, end_period: str | Non
     """
     from ._cbi_quarterly_gdp_archive import load
     return load(start_period, end_period)
+
+
+def get_cbi_open_market_operations(
+    start_date: str | None = None, end_date: str | None = None,
+) -> _pd.DataFrame:
+    """Return verified CBI open market operations from the bundled archive.
+
+    ``start_date`` and ``end_date`` are inclusive Jalali ``YYYY-MM-DD`` auction
+    dates. Either may be omitted. Results are ordered by auction date.
+    Monetary amounts use trillion IRR and rates use percentage points.
+    Missing optional figures are NaN. Coverage and sources are in DataFrame attrs.
+    Invalid bounds or archive values raise ValueError. Missing files raise RuntimeError.
+    """
+    from ._cbi_omo_archive import load
+    return load(start_date, end_date)
 
 
 _URL = "https://cbi.ir/PolicyRates/policyrates_fa.aspx"

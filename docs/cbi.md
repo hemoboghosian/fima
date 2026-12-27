@@ -5,7 +5,7 @@
 `fima.CBI` provides official data from the Central Bank of the Islamic Republic
 of Iran. Its online series cover policy and interest rates, inflation, normal
 exchange rates, and the separate electronic currency trading system (ETS).
-[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks. The [monetary base](#monetary-base), [headline price indices](#consumer-and-producer-price-indices) and [quarterly GDP](#quarterly-gdp) are available from bundled archives.
+[Monetary aggregates](#monetary-aggregates-get_cbi_monetary_aggregates) are available offline from the bundled snapshot or official local workbooks. The [monetary base](#monetary-base), [headline price indices](#consumer-and-producer-price-indices), [quarterly GDP](#quarterly-gdp) and [open market operations](#open-market-operations) are available from bundled archives.
 
 ## Policy rates: `get_cbi_policy_rates()`
 
@@ -706,3 +706,81 @@ cross-checks. [Historical report](https://www.cbi.ir/page/12104.aspx) ·
    archive tests and installed-wheel offline check. The redistribution
    scope covers normalized figures and provenance. Publisher permission
    for original reports has not been verified.
+
+## Open market operations
+
+```python
+from fima import get_cbi_open_market_operations
+
+auctions = get_cbi_open_market_operations("1405-06-01", "1405-09-16")
+```
+
+The offline archive contains **36 consecutive numbered auctions** from
+`1405-01-17` through `1405-09-16`, covering every report listed for that span
+in the supplied CBI catalog snapshot. Independent coverage before and after
+that span remains unverified. These are auction observations. Days between
+auctions are left out. [Official CBI report catalog](https://www.cbi.ir/category/31094.aspx)
+
+`start_date` and `end_date` are inclusive Jalali ASCII `YYYY-MM-DD` auction
+dates. Each omitted bound defaults to the corresponding archive endpoint.
+The result is chronological with a RangeIndex. Invalid bounds or archive
+values raise `ValueError`. Missing files raise `RuntimeError`. Valid dates
+with no auctions return a typed empty DataFrame.
+
+| Columns | Dtype | Meaning |
+| --- | --- | --- |
+| `JalaliDate`, `GregorianDate` | `string`, `datetime64[ns]` | Auction date from the PDF and its Gregorian equivalent |
+| `JalaliCatalogDate` | `string` | The date displayed alongside the report link in the CBI catalog |
+| `AuctionNumber`, `RepoParticipants` | `int64` | Published auction number and count of participating banks and nonbank credit institutions |
+| `OperationType` | `string` | `Repo` or `RepoAndOutrightPurchase`, based on reported executions |
+| `SubmittedRepo`, `AcceptedRepo`, `MaturedRepo` | `float64` | Value of submitted orders, accepted orders, and repos that reached maturity. All are flows |
+| `OutstandingRepo` | `float64` | Reported unmatured repo balance, a stock |
+| `RepoMaturityDays` | `int64` | Published term of the repo in days |
+| `MinimumRepoRate`, `MinimumAcceptedRepoRate` | `float64` | The printed minimum repo rate and the separate minimum rate on accepted repos |
+| `SubmittedOutrightPurchase`, `AcceptedOutrightPurchase` | `float64` | Separate outright-purchase auction flows |
+
+Amounts use **trillion IRR** and rates use **percentage points**. The first
+33 PDFs omit the minimum accepted rate, so those cells are `NaN`. In auctions
+34 and 35 the separately printed accepted minimum is lower than the printed
+minimum repo rate. Both figures are preserved. For outright purchases, a
+zero represents an explicit no-bids statement, and `NaN` represents an
+unreported outcome. The only reported outright executions are auctions
+24 and 25. Daily standing lending appears in its own report table and is
+outside the auction series.
+[Auction 24](https://www.cbi.ir/page/36156.aspx) ·
+[Auction 25](https://www.cbi.ir/page/36180.aspx) ·
+[Auction 34](https://www.cbi.ir/page/37313.aspx) ·
+[Auction 35](https://www.cbi.ir/page/37367.aspx)
+
+Ten catalog dates differ from the printed auction date. The catalog field
+is unlabeled, so `JalaliCatalogDate` records it as displayed. A distinct
+publication date was not established. The archive uses the PDFs' operation
+dates for sorting and filtering. [Auction 31](https://www.cbi.ir/page/37004.aspx)
+
+`attrs` contains the source and returned date ranges, any missing auction
+numbers, units, checksum and per-auction provenance. `CoverageComplete` is
+true when the requested dates are within the verified range and the source
+inventory has no missing numbered auctions. It can be true for a range with
+no auction dates. `UpdateStatus="NotChecked"` describes the fixed archive.
+
+### Maintaining the OMO archive
+
+1. Save the original CBI catalog and auction PDFs and record their SHA-256
+   hashes. Match links, catalog dates, printed operation dates, and auction
+   numbers before extracting the results. Keep originals outside the repo.
+2. Read the repo results from the first auction table on page 1. Check the
+   PDF's rendered digits where right-to-left extraction splits decimals.
+   Record the separate outright-purchase result or explicit no-bid statement
+   where available. Leave unavailable cells blank. Keep the standing-lending
+   table separate. Compare accepted orders with submitted orders and record
+   rate discrepancies without substituting values.
+3. Update `fima/data/cbi_omo.csv` with verified results and LF line endings.
+   Update `fima/data/cbi_omo.json` with the checksum, coverage, original file
+   hashes and table locations. Run deterministic tests and the installed-wheel
+   check with networking disabled. The redistribution scope covers normalized
+   statistics and provenance. Publisher permission for original reports has
+   not been verified.
+
+Use ordinary TLS-verified requests at least 21 seconds apart if checking CBI
+programmatically. Stop automated retrieval if CBI rejects access and obtain
+the files manually.

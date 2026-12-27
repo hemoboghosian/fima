@@ -209,6 +209,7 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | `get_cbi_monetary_aggregates(start_period=None, end_period=None, *, source_dir=None)` | Return CBI liquidity, money and quasi-money offline from the bundled snapshot or official local reports. Includes coverage gaps and source-vintage provenance. |
 | `get_cbi_monetary_base(start_period=None, end_period=None)` | Return bundled CBI period-end monetary base, currency in circulation, and banks' and credit institutions' deposits at CBI. Includes coverage gaps and source provenance. |
 | `get_cbi_quarterly_gdp(start_period=None, end_period=None)` | Return offline CBI quarterly basic-price GDP, GDP excluding oil, and major-sector value added at current and constant 1400 prices. Inclusive Jalali quarter bounds. |
+| `get_cbi_open_market_operations(start_date=None, end_date=None)` | Return bundled CBI auction results, repo flows and outstanding balances, rates, and reported outright purchases. Inclusive Jalali auction dates. |
 
 ## `fima.KILID`
 
