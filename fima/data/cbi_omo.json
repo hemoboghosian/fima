@@ -1,0 +1,101 @@
+{
+  "Series": "OpenMarketOperations",
+  "Publisher": "Central Bank of the Islamic Republic of Iran",
+  "Unit": "TrillionRials",
+  "RateUnit": "PercentagePoints",
+  "SHA256": "541e8993d854cae6c1d1fb53765fcdd65f80b95a1a2644b53a7a5de5c53d5106",
+  "CoverageDescription": "36 consecutive numbered 1405 auctions from 1405-01-17 through 1405-09-16. Complete against the supplied catalog snapshot for this interval.",
+  "MissingAuctionNumbers": [],
+  "RedistributionApproval": {
+    "Status": "MaintainerApproved",
+    "Scope": "Normalized numerical statistics and source provenance only",
+    "Reference": "https://github.com/hemoboghosian/fima/issues/309",
+    "PublisherGrantVerified": false
+  },
+  "Catalog": {
+    "Original": "گزارش عملیات اجرایی سیاست پولی.html",
+    "SourceURL": "https://www.cbi.ir/category/31094.aspx",
+    "SHA256": "3e0a900a4fa44b8e4f159a4e1442760fdd5c990ec61a806146ec960924e391e3",
+    "ObservationCount": 36,
+    "Locator": "Report links, dated titles and the adjacent date column in the saved catalog."
+  },
+  "Methodology": {
+    "Date": "JalaliDate is the auction date in the PDF heading and, where printed, in the OMO table. JalaliCatalogDate is the separate date in the official catalog's listing. The catalog does not explicitly identify it as the publication date.",
+    "OperationType": "Execution type. RepoAndOutrightPurchase denotes a repo auction accompanied by a reported executed outright purchase. Repo denotes a repo auction with no reported executed outright purchase.",
+    "RepoParticipants": "Number of participating banks and nonbank credit institutions in the repo auction.",
+    "SubmittedRepo": "Submitted repo orders, an auction flow.",
+    "AcceptedRepo": "Accepted repo orders, an auction flow.",
+    "MaturedRepo": "Reported value of repos that reached maturity, a flow.",
+    "OutstandingRepo": "Reported unmatured repo balance, a stock.",
+    "RepoMaturityDays": "Published term of the repo in days.",
+    "MinimumRepoRate": "CBI's printed minimum repo rate, separate from the minimum accepted rate.",
+    "MinimumAcceptedRepoRate": "CBI's separately printed minimum rate on accepted repos. Null when the line was absent.",
+    "OutrightPurchases": "Submitted and accepted outright purchase orders are separate auction flows. An explicit no-bids statement establishes zero for both. Both are null when an outright purchase outcome was not reported.",
+    "StandingLending": "The separate daily standing lending table is outside the auction series."
+  },
+  "SourceDiscrepancies": [
+    {
+      "Field": "JalaliCatalogDate",
+      "AuctionNumbers": [
+        4,
+        6,
+        8,
+        9,
+        12,
+        13,
+        14,
+        15,
+        24,
+        31
+      ],
+      "Detail": "The displayed catalog date differs from the date in the catalog title and PDF. The printed operation date is the observation key."
+    },
+    {
+      "Field": "MinimumAcceptedRepoRate",
+      "AuctionNumbers": [
+        34,
+        35
+      ],
+      "Detail": "The printed minimum accepted rate is lower than the printed minimum repo rate. Both published figures are retained."
+    }
+  ],
+  "SourceLocator": "Physical PDF page 1. Auction date and number are in the heading or the first auction table. RepoRows numbers are one-based starting at the first ruled row of the first auction table. Standing lending rows are excluded.",
+  "Observations": {
+    "1405-01-17": {"SourceURL":"https://www.cbi.ir/page/35142.aspx","Original":"01-14050117.pdf","SHA256":"d272265bb94a499def1a711385cf95417d0223b1516f3131c44d59cbc1a644f1","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-01-24": {"SourceURL":"https://www.cbi.ir/page/35143.aspx","Original":"02-14050124.pdf","SHA256":"3ede603fe323cc7f6036d1e856c182b1e7bfc6b64fd6d9279e2bed7cae1f112d","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-01-31": {"SourceURL":"https://www.cbi.ir/page/35144.aspx","Original":"03-14050131.pdf","SHA256":"d175c7c4feb81b0ab7c50c97415d0613529033567c3f73f72c426d5f9e7eeee3","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-02-07": {"SourceURL":"https://www.cbi.ir/page/35158.aspx","Original":"04-14050207.pdf","SHA256":"bbd6264f8439c1bc451487659324f7641a1795dfdeea86cc3dd8afc9244bef7e","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-02-14": {"SourceURL":"https://www.cbi.ir/page/35176.aspx","Original":"05-14050214.pdf","SHA256":"1bc252e5d5ec5376b5fd019d18586d8226af211b23bd8e48554dcf3da6cde472","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-02-21": {"SourceURL":"https://www.cbi.ir/page/35226.aspx","Original":"06-14050221.pdf","SHA256":"65f3be70a210b446d59d20cdd150e5d52b24ab47916877221c31792870917dc7","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-02-28": {"SourceURL":"https://www.cbi.ir/page/35285.aspx","Original":"07-14050228.pdf","SHA256":"90a464b0fb62a271c00789c3f76907c08e3e711558f61b5cbcd5c0a5d7f9b833","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-03-04": {"SourceURL":"https://www.cbi.ir/page/35286.aspx","Original":"08-14050304.pdf","SHA256":"116842f3b6513e20c24ac92c7cbae6ca1400601332c39a8d05f5c39563a1fd3c","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-03-11": {"SourceURL":"https://www.cbi.ir/page/35382.aspx","Original":"09-14050311.pdf","SHA256":"634e838f59e4595695e73951854893cbe642e9186d0b78c99aa07f8a690fd758","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-03-18": {"SourceURL":"https://www.cbi.ir/page/35455.aspx","Original":"10-14050318.pdf","SHA256":"1c2199d44847e025f6e4b7a05f8eb589e16472145f994b6b5a1b9eca18ab02ea","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-03-25": {"SourceURL":"https://www.cbi.ir/page/35510.aspx","Original":"11-14050325.pdf","SHA256":"b744aef31011a308378ee2392133e1cb0884d2c20af38f06568e05c327e2f90a","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-04-01": {"SourceURL":"https://www.cbi.ir/page/35610.aspx","Original":"12-14050401.pdf","SHA256":"fd83053ce3058fd205c90609c97ba17108f933970be41f015282111edd63618b","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-04-08": {"SourceURL":"https://www.cbi.ir/page/35611.aspx","Original":"13-14050408.pdf","SHA256":"01b9aa5c4a930246dc52a404c8a066d324948aa2e824c96d9e825b6df4e69789","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-04-16": {"SourceURL":"https://www.cbi.ir/page/35733.aspx","Original":"14-14050416.pdf","SHA256":"3e264a5ebae629945397703db3c7dfe70d7afefab5af7db58ac5168f349b8c2d","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-04-22": {"SourceURL":"https://www.cbi.ir/page/35782.aspx","Original":"15-14050422.pdf","SHA256":"fba540ed18e77275201de82d9963889f83af41e367631b033c2d18b7ba456b4c","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-04-29": {"SourceURL":"https://www.cbi.ir/page/35783.aspx","Original":"16-14050429.pdf","SHA256":"dcb8dd407857797b1017b515c5975bc6f7572300c30da381869db804d56bb161","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-05-05": {"SourceURL":"https://www.cbi.ir/page/35833.aspx","Original":"17-14050505.pdf","SHA256":"9e37f9045fae54bef835a5d7edab604a84401bbd8ee2e63bf9c4157567653946","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-05-12": {"SourceURL":"https://www.cbi.ir/page/35875.aspx","Original":"18-14050512.pdf","SHA256":"2ec40cd6b864311cd2cac4b08b09f85b536f73c99fcac1886aebc1bd5572ffe8","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-05-19": {"SourceURL":"https://www.cbi.ir/page/35933.aspx","Original":"19-14050519.pdf","SHA256":"1cb8fc8a823fd82372b216554d7d9b63b0ecd9f9ac1d6b8fd8d725d2d4d12673","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-05-26": {"SourceURL":"https://www.cbi.ir/page/35934.aspx","Original":"20-14050526.pdf","SHA256":"3e2a39c1ef02b91dc0c3cf575710662d903841bac1544cca0d1d2ac6c99796e9","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-06-02": {"SourceURL":"https://www.cbi.ir/page/35987.aspx","Original":"21-14050602.pdf","SHA256":"e1a6164209da117b9af860169595e27269c930c72fea0e3c01f4f87f5a50df06","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-06-09": {"SourceURL":"https://www.cbi.ir/page/36133.aspx","Original":"22-14050609.pdf","SHA256":"da107b7fe2d1d5dcf8c54c23ec9b64fa997b77d43b24f7fa90d8419df5e1645d","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-06-16": {"SourceURL":"https://www.cbi.ir/page/36134.aspx","Original":"23-14050616.pdf","SHA256":"35f383b7e268ccdd8bbba3229b56b7a762b8bbdaeb1b390b6c595cbb0cdde1f1","Page":1,"RepoRows":{"RepoParticipants":5,"SubmittedRepo":6,"AcceptedRepo":7,"RepoMaturityDays":8,"MinimumRepoRate":9,"MaturedRepo":10,"OutstandingRepo":11},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-06-23": {"SourceURL":"https://www.cbi.ir/page/36156.aspx","Original":"24-14050623.pdf","SHA256":"c9262c22097a59dede6099c8d03568fb90135a6aa3e01316ca5932548de8fc08","Page":1,"RepoRows":{"RepoParticipants":7,"SubmittedRepo":8,"AcceptedRepo":9,"RepoMaturityDays":10,"MinimumRepoRate":11,"MaturedRepo":12,"OutstandingRepo":13},"OutrightPurchaseLocator":"Table 1, rows 4–5 (section A, outright purchases)"},
+    "1405-06-30": {"SourceURL":"https://www.cbi.ir/page/36180.aspx","Original":"25-14050630.pdf","SHA256":"192be8304f310a99c5120cff4fe513db46ec99bdd4677fb1558eb7ff083191ee","Page":1,"RepoRows":{"RepoParticipants":7,"SubmittedRepo":8,"AcceptedRepo":9,"RepoMaturityDays":10,"MinimumRepoRate":11,"MaturedRepo":12,"OutstandingRepo":13},"OutrightPurchaseLocator":"Table 1, rows 4–5 (section A, outright purchases)"},
+    "1405-07-06": {"SourceURL":"https://www.cbi.ir/page/36322.aspx","Original":"26-14050706.pdf","SHA256":"4a581782130c805b36e24460e7dc18c980a92680f0b91b3250fe45c98319aa7f","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-07-13": {"SourceURL":"https://www.cbi.ir/page/36362.aspx","Original":"27-14050713.pdf","SHA256":"35836a5517a031ec8390ddf6dced662609d85201341f548aaf1798e9f1fc4441","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-07-20": {"SourceURL":"https://www.cbi.ir/page/36560.aspx","Original":"28-14050720.pdf","SHA256":"6984736c2cef0fa262c412671404dbeaa7979ecb6d55a66473374d036bed8539","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-07-27": {"SourceURL":"https://www.cbi.ir/page/36570.aspx","Original":"29-14050727.pdf","SHA256":"66eb67b8d15681d042ae21476444aa709d744c53f76793e80ddbb2a33189bbf3","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-08-04": {"SourceURL":"https://www.cbi.ir/page/37000.aspx","Original":"30-14050804.pdf","SHA256":"fa3b57d67c6aaa3e876b664dd231683260797943417d046a520f60689769a0cf","Page":1,"RepoRows":{"RepoParticipants":4,"SubmittedRepo":5,"AcceptedRepo":6,"RepoMaturityDays":7,"MinimumRepoRate":8,"MaturedRepo":9,"OutstandingRepo":10},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)"},
+    "1405-08-11": {"SourceURL":"https://www.cbi.ir/page/37004.aspx","Original":"31-14050811.pdf","SHA256":"8d0ac8e163817939993bc7833a80a67300cb8d7f93c65eb3ba14e9f6594b89b2","Page":1,"RepoRows":{"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":8,"OutstandingRepo":9}},
+    "1405-08-18": {"SourceURL":"https://www.cbi.ir/page/37022.aspx","Original":"32-14050818.pdf","SHA256":"70be14c7ef74d86a633c023160ac8b8719f71684cab25a39a2c29f4d9a54547c","Page":1,"RepoRows":{"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":8,"OutstandingRepo":9},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)","OutrightSaleNoBids":true},
+    "1405-08-25": {"SourceURL":"https://www.cbi.ir/page/37296.aspx","Original":"33-14050825.pdf","SHA256":"6094e40e3c858d40803b09e4705b1114be89c87c4d2c64332036309666569f12","Page":1,"RepoRows":{"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":8,"OutstandingRepo":9},"OutrightPurchaseLocator":"Page 1, section A prose (CBI explicitly reports no outright purchase bids)","OutrightSaleNoBids":true},
+    "1405-09-02": {"SourceURL":"https://www.cbi.ir/page/37313.aspx","Original":"34-14050902.pdf","SHA256":"5bf2a59bc13dcb7cc30ac408866372c5de60805dbdb731e7233255e256031a7c","Page":1,"RepoRows":{"MinimumAcceptedRepoRate":8,"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":9,"OutstandingRepo":10},"OutrightSaleNoBids":true},
+    "1405-09-09": {"SourceURL":"https://www.cbi.ir/page/37367.aspx","Original":"35-14050909.pdf","SHA256":"25618e10c1663b9496dab37dc654bf518940db26b5a95019a2164893acb0ebcd","Page":1,"RepoRows":{"MinimumAcceptedRepoRate":8,"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":9,"OutstandingRepo":10}},
+    "1405-09-16": {"SourceURL":"https://www.cbi.ir/page/37368.aspx","Original":"36-14050916.pdf","SHA256":"959db1a3fb9221c701f92e4255ab37936e08f9181abea5134eaa15c0a6618d65","Page":1,"RepoRows":{"MinimumAcceptedRepoRate":8,"RepoParticipants":3,"SubmittedRepo":4,"AcceptedRepo":5,"RepoMaturityDays":6,"MinimumRepoRate":7,"MaturedRepo":9,"OutstandingRepo":10}}
+  }
+}

@@ -32,6 +32,7 @@
     "fima.CBI.get_cbi_monetary_aggregates": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"], ["source_dir", "KEYWORD_ONLY", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "source_dir": "None | pathlib.Path | str", "start_period": "None | str"}},
     "fima.CBI.get_cbi_monetary_base": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
     "fima.CBI.get_cbi_quarterly_gdp": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_period", "POSITIONAL_OR_KEYWORD", "None"], ["end_period", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_period": "None | str", "return": "pandas.DataFrame", "start_period": "None | str"}},
+    "fima.CBI.get_cbi_open_market_operations": {"defined_in": "fima.CBI", "root": true, "parameters": [["start_date", "POSITIONAL_OR_KEYWORD", "None"], ["end_date", "POSITIONAL_OR_KEYWORD", "None"]], "annotations": {"end_date": "None | str", "return": "pandas.DataFrame", "start_date": "None | str"}},
     "fima.CBI.get_cbi_policy_rates": {"defined_in": "fima.CBI", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
     "fima.Crypto.get_crypto_coins": {"defined_in": "fima.Crypto", "root": true, "parameters": [["search", "POSITIONAL_OR_KEYWORD", "None"], ["active_only", "POSITIONAL_OR_KEYWORD", "True"]], "annotations": {"active_only": "bool", "return": "pandas.DataFrame", "search": "None | str"}},
     "fima.Crypto.get_crypto_global": {"defined_in": "fima.Crypto", "root": true, "parameters": [], "annotations": {"return": "pandas.DataFrame"}},
@@ -174,6 +175,12 @@
     "coverage_start": "1395-Q1",
     "coverage_end": "1404-Q4",
     "csv_sha256": "6cfa271973a99ad0841f9bbc5f78b8ba8b0d0b4bdd013abfca2b97952f919aed"
+  },
+  "cbi_omo": {
+    "row_count": 36,
+    "coverage_start": "1405-01-17",
+    "coverage_end": "1405-09-16",
+    "csv_sha256": "541e8993d854cae6c1d1fb53765fcdd65f80b95a1a2644b53a7a5de5c53d5106"
   },
   "cbi_price_indices": {
     "cpi": {

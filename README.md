@@ -59,7 +59,7 @@ df = CBI.get_cbi_monetary_aggregates()
 | [اختیار معامله](https://github.com/hemoboghosian/fima/blob/master/docs/options.md) | زنجیره، تاریخچه، مقایسهٔ قراردادها، سناریوی سررسید و قیمت‌گذاری |
 | [فرابورس ایران (IFB)](https://github.com/hemoboghosian/fima/blob/master/docs/ifb.md) | اوراق بدهی، بازده، شاخص‌ها، تأمین مالی و ارزش بازار |
 | [بورس کالای ایران (IME)](https://github.com/hemoboghosian/fima/blob/master/docs/ime.md) | گزارش معاملات فیزیکی، صادراتی، آتی، اختیار، گواهی سپرده و سلف |
-| [بانک مرکزی ایران (CBI)](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md) | نرخ سیاستی، تورم و نرخ ارز آنلاین، و تاریخچهٔ آفلاین کل‌های پولی بانک مرکزی |
+| [بانک مرکزی ایران (CBI)](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md) | نرخ سیاستی، تورم و نرخ ارز آنلاین، و آرشیو آفلاین کل‌های پولی و [حراج‌های عملیات بازار باز](https://github.com/hemoboghosian/fima/blob/master/docs/cbi.md#open-market-operations) |
 | [کدال](https://github.com/hemoboghosian/fima/blob/master/docs/codal.md) | جست‌وجو، دریافت و خواندن فایل ذخیره‌شدهٔ گزارش‌ها و صورت‌های مالی |
 | [KILID](https://github.com/hemoboghosian/fima/blob/master/docs/kilid.md) | میانهٔ قیمت پیشنهادی آگهی آپارتمان و مقایسهٔ مناطق |
 | [داموداران](https://github.com/hemoboghosian/fima/blob/master/docs/damodaran.md) | صرف ریسک کشور، بتای صنعت و هزینهٔ سرمایه در نسخه‌های تأییدشده |

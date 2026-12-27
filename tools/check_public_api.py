@@ -322,6 +322,33 @@ def validate_cbi_quarterly_gdp(root, expected):
     print(f"Verified all {len(df)} bundled CBI quarterly GDP observations offline through {attrs['CoverageEnd']}")
 
 
+def validate_cbi_omo(root, expected):
+    """Compare every installed auction field with the verified offline archive."""
+    df = _read_cbi_offline(root.CBI.get_cbi_open_market_operations)
+    raw = resources.files("fima").joinpath("data", "cbi_omo.csv").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected["csv_sha256"], "Unexpected bundled CBI OMO CSV")
+    reader = csv.DictReader(raw.decode("utf-8").splitlines())
+    rows = list(reader)
+    require(df.columns.tolist() == [reader.fieldnames[0], "GregorianDate", *reader.fieldnames[1:]]
+            and len(df) == len(rows) == expected["row_count"], "Unexpected installed CBI OMO schema or row count")
+    for column in reader.fieldnames:
+        actual = df[column].astype(object).where(df[column].notna(), None).tolist()
+        if column in ("JalaliDate", "JalaliCatalogDate", "OperationType"):
+            values = [row[column] for row in rows]
+        else:
+            values = [float(row[column]) if row[column] else None for row in rows]
+        require(actual == values, f"Unexpected installed CBI OMO {column} values")
+    attrs = df.attrs
+    require(attrs["Unit"] == "TrillionRials" and attrs["RateUnit"] == "PercentagePoints"
+            and attrs["Frequency"] == "Auction" and attrs["SourceMode"] == "HistoricalArchive"
+            and attrs["CoverageStart"] == expected["coverage_start"] and attrs["CoverageEnd"] == expected["coverage_end"]
+            and attrs["ArchiveSHA256"] == expected["csv_sha256"]
+            and attrs["CoverageComplete"] and not attrs["MissingAuctionNumbers"]
+            and list(attrs["Provenance"]) == df["JalaliDate"].tolist(),
+            "Unexpected installed CBI OMO coverage, units or provenance")
+    print(f"Verified all {len(df)} bundled CBI open market operations offline through {attrs['CoverageEnd']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel-version", required=True, help="Expected installed distribution version")
@@ -335,6 +362,7 @@ def main():
     validate_cbi_archive(root, snapshot["cbi_monetary_base"], monetary_base=True)
     validate_cbi_price_indices(root, snapshot["cbi_price_indices"])
     validate_cbi_quarterly_gdp(root, snapshot["cbi_quarterly_gdp"])
+    validate_cbi_omo(root, snapshot["cbi_omo"])
     print(f"Installed fima {args.wheel_version} against API {snapshot['api_version']}: "
           f"verified {len(snapshot['functions'])} functions, "
           f"{len(snapshot['exceptions'])} exceptions, {len(public_paths(snapshot))} symbol paths and "
