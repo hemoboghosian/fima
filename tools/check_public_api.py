@@ -19,7 +19,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 
-BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_171.json"
+BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_180.json"
 
 
 def load_baseline():
@@ -227,7 +227,7 @@ def validate_wheel(root, expected_version):
             f"Unexpected development status: {development_status!r}")
 
 
-def _read_cbi_offline(function):
+def _read_cbi_offline(function, *args):
     import requests
 
     with ExitStack() as stack:
@@ -235,7 +235,19 @@ def _read_cbi_offline(function):
                            (socket.socket, "connect_ex"), (socket, "getaddrinfo")):
             stack.enter_context(patch.object(obj, field, side_effect=AssertionError(
                 "The installed CBI archive must not access the network")))
-        return function()
+        return function(*args)
+
+
+def _validate_cbi_filtered_slice(function, full):
+    expected = full.iloc[1:-1].reset_index(drop=True)
+    periods = expected.iloc[:, 0].tolist()
+    start, end = periods[0], periods[-1]
+    actual = _read_cbi_offline(function, start, end)
+    require(actual.equals(expected), f"Unexpected filtered data from {function.__name__}")
+    require((actual.attrs["RequestedStart"], actual.attrs["RequestedEnd"]) == (start, end)
+            and (actual.attrs["CoverageStart"], actual.attrs["CoverageEnd"]) == (start, end)
+            and actual.attrs["Provenance"] == {p: full.attrs["Provenance"][p] for p in periods},
+            f"Unexpected filtered coverage or provenance from {function.__name__}")
 
 
 def validate_cbi_archive(root, expected, *, monetary_base=False):
@@ -261,12 +273,13 @@ def validate_cbi_archive(root, expected, *, monetary_base=False):
             and df.attrs["CoverageStart"] == expected["coverage_start"]
             and df.attrs["CoverageEnd"] == expected["coverage_end"],
             "Unexpected installed CBI unit or coverage")
-    require(len(df.attrs["Provenance"]) == len(df) and df.attrs["UpdateStatus"] == "NotChecked",
+    require(list(df.attrs["Provenance"]) == df["JalaliMonth"].tolist() and df.attrs["UpdateStatus"] == "NotChecked",
             "Installed CBI provenance or offline status is missing")
     if monetary_base:
         require(df.attrs["MissingPeriods"] == expected["missing_periods"] and not df.attrs["CoverageComplete"]
                 and df.attrs["ArchiveSHA256"] == expected["csv_sha256"],
                 "Unexpected installed CBI monetary base gaps or checksum")
+    _validate_cbi_filtered_slice(function, df)
     print(f"Verified all {len(df)} bundled CBI {'monetary base' if monetary_base else 'monetary'} observations offline "
           f"through {df.attrs['CoverageEnd']}")
 
@@ -275,7 +288,8 @@ def validate_cbi_price_indices(root, expected_indices):
     """Check every installed price level and rate, including missing cells."""
     data = resources.files("fima").joinpath("data")
     for kind, expected in expected_indices.items():
-        df = _read_cbi_offline(getattr(root.CBI, f"get_cbi_{kind}"))
+        function = getattr(root.CBI, f"get_cbi_{kind}")
+        df = _read_cbi_offline(function)
         raw = data.joinpath(f"cbi_{kind}.csv").read_bytes()
         reader = csv.DictReader(raw.decode("utf-8").splitlines())
         rows = list(reader)
@@ -289,11 +303,14 @@ def validate_cbi_price_indices(root, expected_indices):
             require(actual == [float(row[field]) if row[field] else None for row in rows],
                     f"Installed CBI {kind} {field} differs from the shipped snapshot")
         require(df.attrs["BaseYear"] == 1400 and df.attrs["BaseValue"] == 100
-                and df.attrs["Unit"] == "IndexPoints" and df.attrs["SourceMode"] == "HistoricalArchive"
+                and df.attrs["Unit"] == "IndexPoints" and df.attrs["RateUnit"] == "Percent"
+                and df.attrs["SourceMode"] == "HistoricalArchive"
                 and df.attrs["CoverageStart"] == expected["coverage_start"]
                 and df.attrs["CoverageEnd"] == expected["coverage_end"]
-                and df.attrs["CoverageComplete"] and len(df.attrs["Provenance"]) == len(df),
+                and df.attrs["CoverageComplete"] and df.attrs["ArchiveSHA256"] == expected["csv_sha256"]
+                and list(df.attrs["Provenance"]) == df["JalaliMonth"].tolist(),
                 f"Unexpected installed CBI {kind} coverage, provenance or base year")
+        _validate_cbi_filtered_slice(function, df)
         print(f"Verified all {len(df)} bundled CBI {kind.upper()} observations offline through {df.attrs['CoverageEnd']}")
 
 
@@ -319,6 +336,7 @@ def validate_cbi_quarterly_gdp(root, expected):
             and attrs["ValuationBasis"] == "BasicPrices" and attrs["RealBaseYear"] == 1400
             and attrs["SeasonallyAdjusted"] is False and attrs["SourceMode"] == "HistoricalArchive",
             "Unexpected installed CBI GDP methodology")
+    _validate_cbi_filtered_slice(root.CBI.get_cbi_quarterly_gdp, df)
     print(f"Verified all {len(df)} bundled CBI quarterly GDP observations offline through {attrs['CoverageEnd']}")
 
 
@@ -346,6 +364,7 @@ def validate_cbi_omo(root, expected):
             and attrs["CoverageComplete"] and not attrs["MissingAuctionNumbers"]
             and list(attrs["Provenance"]) == df["JalaliDate"].tolist(),
             "Unexpected installed CBI OMO coverage, units or provenance")
+    _validate_cbi_filtered_slice(root.CBI.get_cbi_open_market_operations, df)
     print(f"Verified all {len(df)} bundled CBI open market operations offline through {attrs['CoverageEnd']}")
 
 

@@ -1,26 +1,34 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 (2026-12-27)
 
-- Add offline `get_cbi_open_market_operations()` with 36 verified CBI auctions
-  from `1405-01-17` through `1405-09-16`, including repo flows, outstanding
-  balances, rates, and reported outright purchases.
-  [CBI open market operations](docs/cbi.md#open-market-operations)
+Five new offline CBI functions add 225 verified observations. The existing
+82 monetary aggregate observations bring the combined archive to 307.
 
-- Add offline `get_cbi_quarterly_gdp()` with 40 verified quarters from
-  `1395-Q1` through `1404-Q4`. Includes GDP, GDP excluding oil and major-sector
-  value added at current and constant 1400 basic prices.
-  [CBI quarterly GDP](docs/cbi.md#quarterly-gdp)
+- `get_cbi_cpi()` and `get_cbi_ppi()` each provide 68 monthly observations
+  from `1400-01` through `1405-08` on base 1400 = 100. Rates retain their
+  published values and missing cells. [CBI price indices](docs/cbi.md#consumer-and-producer-price-indices)
 
-- Add offline `get_cbi_monetary_base()` with 13 verified monthly stocks and
-  their principal components from `1404-01` through `1405-06`. Coverage gaps,
-  CBI's reclassification and report provenance are included.
+- `get_cbi_monetary_base()` provides 13 period-end observations from
+  `1404-01` through `1405-06`, with gaps from `1404-07` through `1404-11`.
+  The archive records CBI's reclassification and report provenance.
   [CBI monetary base](docs/cbi.md#monetary-base)
 
-- Add offline `get_cbi_cpi()` and `get_cbi_ppi()` with 68 verified headline
-  observations per series from `1400-01` through `1405-08` on base 1400 = 100.
-  The snapshots preserve published rates, missing cells, and report provenance.
-  [CBI price indices](docs/cbi.md#consumer-and-producer-price-indices)
+- `get_cbi_quarterly_gdp()` provides 40 quarters from `1395-Q1` through
+  `1404-Q4`, including GDP, GDP excluding oil and major-sector value added at
+  current and constant 1400 basic prices. CBI marks 1404 as preliminary.
+  [CBI quarterly GDP](docs/cbi.md#quarterly-gdp)
+
+- `get_cbi_open_market_operations()` provides 36 consecutive numbered
+  auctions from `1405-01-17` through `1405-09-16`. Later auctions lie outside
+  the verified snapshot. [CBI open market operations](docs/cbi.md#open-market-operations)
+
+- `get_cbi_monetary_aggregates()` includes the 82 previously published
+  observations through `1405-06`. Older monthly coverage is sparse.
+  [CBI monetary aggregates](docs/cbi.md#historical-snapshot)
+
+The bundled archives are fixed snapshots. Package updates add new verified
+observations, and each archive reports its available coverage and provenance.
 
 ## 1.7.1 (2026-12-26)
 
