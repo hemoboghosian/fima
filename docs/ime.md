@@ -9,7 +9,8 @@ a producer, contract, or instrument. Archive coverage varies by report.
 | Need | Report and selector |
 | --- | --- |
 | Physical or export trades | [Physical trades and producers](#physical-trades-and-producers) or [export history](#futures-and-export-report-histories), then select the exact `ProducerName` |
-| Derivatives | [Futures history](#futures-and-export-report-histories) or [option history](#option-contract-history) with an exact `ContractCode` |
+| Derivatives watches | [Futures market watch](#futures-market-watch) or [commodity options market watch](#commodity-options-market-watch) |
+| Derivatives history | [Futures history](#futures-and-export-report-histories) or [option history](#option-contract-history) with an exact `ContractCode` |
 | Deposit certificates or parallel salaf | [Daily histories](#certificate-and-standard-parallel-salaf-histories), then select by `Symbol` or `Code` |
 | Legacy gold and silver certificates | [Supported CDC selectors and coverage](#legacy-gold-and-silver-cdc) |
 
@@ -46,6 +47,46 @@ Unknown exact codes raise `ValueError`. Transport failures, empty boards and
 malformed responses raise `RuntimeError`. Valid-looking omitted contracts
 cannot be independently detected because this feed gives no separate row
 total.
+
+## Commodity options market watch
+
+`get_ime_options_market_watch(*, contract_code=None)` reads one snapshot from
+the public IME options board in a short-lived Chromium session. It returns one
+row per call or put. The optional `contract_code` is an exact, case-sensitive
+`ContractCode` from the same board. The watch includes the most recent
+snapshot the exchange sends, including outside trading hours. For daily
+observations, use [option contract history](#option-contract-history).
+
+Use installed Chrome or Edge, or install Playwright Chromium with
+`python -m playwright install chromium`. [Official IME board](https://cdn.ime.co.ir/)
+
+```python
+from fima import get_ime_options_market_watch
+
+watch = get_ime_options_market_watch()
+print(watch[["ContractCode", "OptionType", "CommodityGroup", "StrikePrice",
+             "ExpirationJalaliDate", "LastPrice", "TradeVolume", "OpenInterest"]])
+contract = get_ime_options_market_watch(contract_code=watch.iloc[0]["ContractCode"])
+```
+
+| Fields | Meaning |
+| --- | --- |
+| `ContractCode`, `ContractID`, `ContractDescription`, `OptionType`, `CommodityGroup` | Published identifiers, description, call or put side, and the board's underlying group code. |
+| `StrikePrice`, `ExpirationJalaliDate`, `ExpirationGregorianDate` | Published strike and expiry. The Gregorian column represents the same date as the board's Jalali date. |
+| `OpeningPrice`, `HighPrice`, `LowPrice`, `LastPrice` | First, highest, lowest and last execution prices. Premiums, strikes and order prices are in rials per `PriceUnit`. `ContractSize` gives the number of those units per contract. `PriceUnit` retains source codes such as `GoldBar`, `SilverBar` and `CopperCthd`, or `unit` for a fund unit. |
+| `TransactionCount`, `TradeVolume`, `TradeValue`, `OpenInterest` | Number of executions, volume in contracts, the published trade value converted from thousand rials to rials, and the board's open positions. |
+| `BidPrice1`–`BidPrice3`, `AskPrice1`–`AskPrice3`, `BidVolume1`–`BidVolume3`, `AskVolume1`–`AskVolume3` | The bid and ask prices and quantities in the three slots displayed by IME. |
+| `UpdatedAt`, `OrdersAt`, `FirstTradeTime`, `LastTradeTime` | Pair update time and separate leg order time in Asia/Tehran, plus source trade times of day. Retrieval time in UTC is in `watch.attrs["retrieved_at"]`. |
+
+Nulls stay missing and published zeros stay zero. A row can have open
+interest without a reported trade. Order slots may be empty after the
+session even when an earlier order timestamp remains. IME supplies no
+separate instrument total or guaranteed quote delay, so the result covers
+the contracts supplied by the board at retrieval time.
+
+Invalid or absent exact codes raise `ValueError`. Browser failures,
+unavailable and empty snapshots, and invalid source data raise `RuntimeError`.
+[Source verification](ime-audit.md#commodity-options-market-watch-verification)
 
 ## Futures and export report histories
 

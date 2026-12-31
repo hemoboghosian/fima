@@ -176,6 +176,7 @@ correctness and retrieval completeness. See the [data conventions](data-conventi
 | `get_ime_cdc_history(symbol, start_date, end_date)` | Read verified daily CDC history for an exact catalog symbol and inclusive Jalali dates. [Browser setup and units](ime.md#continuous-deposit-certificate-history) |
 | `get_ime_cdc_market_watch(*, symbol=None)` | Read the official [continuous deposit certificate watch](ime.md#continuous-deposit-certificate-market-watch), optionally filtered by an exact catalog symbol. |
 | `get_ime_futures_market_watch(*, contract_code=None)` | Read an official [futures market-watch snapshot](ime.md#futures-market-watch), optionally filtered by an exact contract code. |
+| `get_ime_options_market_watch(*, contract_code=None)` | Read the official [commodity options market watch](ime.md#commodity-options-market-watch), with one row per call or put and optional exact contract selection. |
 | `get_all_export_producer_products(*, all_ime_export_trades=None)` | Group export goods by exact producer into `ProducerName`/`Products`; reuse supplied observations without HTTP, or download default history. |
 | `get_producer_export_trades(producer, start_date=None, end_date=None)` | Return export trades matching an exact producer name. |
 | `get_all_ime_salaf_trades(start_date=None, end_date=None, _chunk_size=100, _offset=30, _timeout=(10, 45), *, ticker=None, instrument_code=None)` | Return complete daily standard parallel salaf statistics for inclusive Jalali dates. |

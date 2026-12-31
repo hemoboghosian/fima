@@ -77,6 +77,20 @@ def get_ime_futures_market_watch(*, contract_code: str | None = None) -> pd.Data
     return futures_watch(contract_code)
 
 
+def get_ime_options_market_watch(*, contract_code: str | None = None) -> pd.DataFrame:
+    """Return the official IME commodity options snapshot, one row per leg.
+
+    Use contract_code to select one exact code. Prices are rials per PriceUnit,
+    trade value is in rials, and trade volume counts contracts. The board
+    publishes three bid and ask levels and Tehran-local source timestamps.
+    Missing values remain missing. An invalid or absent code raises ValueError.
+    An unavailable browser or unusable provider response raises RuntimeError.
+    """
+    from ._ime_options_watch import options_watch
+
+    return options_watch(contract_code)
+
+
 def _public_frame(frame):
     names = {'Date': 'JalaliDate', 'GDate': 'GregorianDate', 'JDate': 'JalaliDate',
              'DeliveryDate': 'DeliveryJalaliDate', 'SettlementDate': 'SettlementJalaliDate',

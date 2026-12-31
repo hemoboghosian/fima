@@ -10,7 +10,7 @@ This records observed contracts, not a promise of exhaustive exchange coverage.
 | [CDC statistics](https://cdc.ime.co.ir/Main/TransactionStatistics) | `get_gold_and_silver_cd_trades` uses older API | Copper and wider continuous certificates; OHLC/volume/value histories | Rendered default gold view has 77 observations, 25 per page; interactive filter contract unverified | Further verification, priority 2; [#62](https://github.com/hemoboghosian/fima/issues/62) remains scoped to legacy gold/silver filters |
 | [Financial transactions](https://www.ime.co.ir/standard-transactions.html) | `get_all_ime_cd_trades`, `get_all_ime_salaf_trades` | Complete individual instrument histories; funds category also present | CD=1, salaf=0, funds=2, ALL=all; instrument discovery and pagination verified | Improve existing CD/salaf APIs in [#137](https://github.com/hemoboghosian/fima/issues/137); funds already have TSETMC histories, so no duplicate API justified yet |
 | [Futures statistics](https://www.ime.co.ir/fut-report.html) | `get_all_ime_futures_trades` | Contract/settlement/open-interest history | Existing `FutureAmareMoamelatHnadler.ashx` consumer and active/all selectors | Existing API; failed-window/completeness correction in #144 |
-| [Live derivatives board](https://cdn.ime.co.ir/) | Historical functions lack order books | Active option/futures bids, asks, metadata | Angular/SignalR consumer; initial HTML says no update; no browser connection or verified live message contract | High potential value, further verification; no speculative quote API |
+| [Live derivatives board](https://cdn.ime.co.ir/) | Historical functions lack order books | Current option and futures snapshots | Options use the board's SignalR snapshot and futures use its HTTPS endpoint | [Options source verification](#commodity-options-market-watch-verification) |
 | [Certificate specifications](https://www.ime.co.ir/CDCsymbols.html), [CDC details](https://cdc.ime.co.ir/Main/ContractDetails) | No standalone catalog | Instrument identity and units | Static symbols/units verified; no verified join to API filters | Semantic evidence; defer catalog until usable history identifiers can be joined |
 
 ## Existing API inventory
@@ -324,3 +324,37 @@ restored PyPI metadata access (0.14.0). TLS remains enabled; deterministic CI
 does not require IME. No version change, tag, Release or publication is authorized.
 The maintainer then disconnected the VPN for IME live checks; VPN state is
 coordinated explicitly before switching between IME and PyPI-dependent checks.
+
+## Commodity options market watch verification
+
+On 2026-12-31 (1405/10/10), the public board and the options view returned
+HTTP 200 over verified HTTPS. A fresh Chromium session received a
+`marketsHub.updateMarketsInfo` full snapshot through
+`/realTimeServer/connect` using server-sent events. The board's client replaces
+its options state on that callback and processes `updateOptionSingle` as an
+incremental update. The daily statistics handler returned zero rows for that
+Jalali date when the board already showed session executions. [Public IME board](https://cdn.ime.co.ir/) · [Daily options statistics](https://www.ime.co.ir/optionboard.html)
+
+The full snapshot and the rendered tables contained the same 191 strike
+pairs, 382 contracts, and 18 series across eight groups. The groups were gold
+and silver bullion, copper cathode, the Derakhshan Aban, Parsian, Karamad and
+Kahroba gold funds, and the Kahkeshan Firouzeh silver fund. All 8,977 compared
+cells matched, including contract codes, strikes, trades, open interest,
+order slots and displayed order times. The board's market totals matched
+219,925 contracts traded, 43,056,292 thousand rials traded and 84,717,056
+open positions. [Investigation issue #313](https://github.com/hemoboghosian/fima/issues/313)
+
+For all 45 legs reporting trades, trade value was consistent with the
+session price range after applying the published contract size and
+thousand-rial scale. For example, the board showed `TLTR06C100` at a last
+price of 108,000 rials per fund unit, 944 contracts traded, and trade value of
+1,038,112 thousand rials. All 158 populated order timestamps agreed with the
+rendered Jalali date and time to the second. Pair update times were on the
+same session date at about 15:00 Tehran time.
+
+The after-close snapshot had null best-three order slots for every leg. The
+template binds exactly those slots under the bid and ask headings. The fourth
+and fifth slots in the message were zero placeholders, and the options view
+does not display them. Nonempty in-session quotes were outside this capture.
+The provider supplies no independent count of listed contracts or guaranteed
+update cadence.

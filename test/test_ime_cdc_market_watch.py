@@ -6,6 +6,7 @@ import pytest
 import fima
 from fima import IME, _ime_cdc_watch as watch
 from fima._ime_cdc import Instrument
+from fima._ime_watch_browser import _snapshot_from_message
 
 
 @pytest.fixture
@@ -93,10 +94,11 @@ def test_cdc_browser_accepts_full_watch_and_ignores_incremental_and_clock_events
     clock = {"M": "updateFutureDateTime", "A": ["12:41:39"]}
     full = {"M": "updateCDCMarketsInfo", "A": [json.dumps(source)]}
 
-    assert watch._cdc_frame_from_message(json.dumps({"M": [delta, clock]})) is None
-    assert watch._cdc_frame_from_message(json.dumps({"M": [delta, full]})) == source
+    callback = "updateCDCMarketsInfo"
+    assert _snapshot_from_message(json.dumps({"M": [delta, clock]}), callback) is None
+    assert _snapshot_from_message(json.dumps({"M": [delta, full]}), callback) == source
     with pytest.raises(ValueError, match="list"):
-        watch._cdc_frame_from_message(json.dumps({"M": [{"M": full["M"], "A": [{}]}]}))
+        _snapshot_from_message(json.dumps({"M": [{"M": callback, "A": [{}]}]}), callback)
 
 def test_cdc_watch_does_not_assign_current_gold_coin_units_to_a_stale_snapshot(source):
     source[0]["LastUpdate"] = "2026-12-01T14:00:00"
