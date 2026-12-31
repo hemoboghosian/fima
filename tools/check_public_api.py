@@ -20,10 +20,16 @@ from unittest.mock import patch
 
 
 BASELINE = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "public_api_180.json"
+UNRELEASED = BASELINE.with_name("public_api_unreleased.json")
 
 
 def load_baseline():
-    return json.loads(BASELINE.read_text(encoding="utf-8"))
+    snapshot = json.loads(BASELINE.read_text(encoding="utf-8"))
+    additions = json.loads(UNRELEASED.read_text(encoding="utf-8"))
+    functions = snapshot["functions"]
+    require(not functions.keys() & additions.keys(), "Unreleased additions overlap the published baseline")
+    functions.update(additions)
+    return snapshot
 
 
 def require(condition, message):
