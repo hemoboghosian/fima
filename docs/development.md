@@ -76,8 +76,10 @@ compressed archive bytes across build environments or timestamps.
 
 ## Public API compatibility checks
 
-`test/fixtures/public_api_180.json` records the current fima 1.8.0 compatibility
+`test/fixtures/public_api_180.json` records the published fima 1.8.0 compatibility
 baseline. The published 1.7.1 baseline is archived in `test/fixtures/public_api_171.json`.
+The checker adds the function contracts in `test/fixtures/public_api_unreleased.json`
+when verifying the development tree and candidate wheel.
 Each function is keyed by its primary provider path, with its defining module,
 root re-export flag, additional supported paths, ordered parameter names and
 kinds, defaults where present, and resolved type hints. The file also lists
@@ -87,7 +89,7 @@ defining module records provenance even when it is private.
 
 Review the baseline and API reference together for intentional additions or
 changes. Preserve published inventories as historical compatibility evidence
-and record accepted additions in the next release's versioned inventory.
+and move accepted additions into the next release's versioned inventory.
 Run `python -m pytest test/test_public_api_baseline.py test/test_public_api_usability.py`
 for the current contract, historical compatibility, documentation and examples.
 Keep the independent financial and retrieval regressions when changing the API.

@@ -1,0 +1,8 @@
+{
+  "fima.IME.get_ime_options_market_watch": {
+    "defined_in": "fima.IME",
+    "root": true,
+    "parameters": [["contract_code", "KEYWORD_ONLY", "None"]],
+    "annotations": {"contract_code": "None | str", "return": "pandas.DataFrame"}
+  }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add `get_ime_options_market_watch(*, contract_code=None)` for the official
+  IME commodity options board. It reports individual calls and puts, contract
+  terms, session trades, open interest, three order levels and source timestamps.
+  [Commodity options market watch](docs/ime.md#commodity-options-market-watch)
+
 ## 1.8.0 (2026-12-27)
 
 Five new offline CBI functions add 225 verified observations. The existing
