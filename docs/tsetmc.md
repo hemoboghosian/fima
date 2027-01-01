@@ -2,6 +2,8 @@
 
 [شروع کار](../README.md) | [امضای توابع TSETMC](api.md#fimatsetmc) | [پایگاه داده بورس تهران](tse.md)
 
+[بررسی مهاجرت دیده‌بان TSETMC و مسیرهای دادهٔ فیما](#market-watch-migration)
+
 TSETMC قیمت و معاملات ابزارها، شاخص‌ها و دادهٔ سهامداران بورس و فرابورس را منتشر می‌کند. مسیر کشف ابزار به سؤال شما بستگی دارد.
 
 | نیاز | تابع یا راهنما |
@@ -280,6 +282,124 @@ transformations and serialization may discard attrs.
 | `get_ticker_intraday_trades` | توالی معامله، ساعت، حجم، قیمت ریالی و `Canceled` | آخرین جلسهٔ منبع؛ معاملهٔ لغوشده حفظ می‌شود و ستون تاریخ ندارد |
 
 توابع سهامداران، نوع مشتری، ارزش بازار و معاملات درون‌روزی برای نام ناموجود یا مبهم در حالت انتخاب با نام، کد با قالب نامعتبر یا هویت متناقض در دادهٔ منبع `ValueError` می‌دهند. `_max_workers=10` کنترل هم‌زمانی قدیمی سه تابع تاریخچه است. خطاهای اولیهٔ جستجو، قیمت یا مشخصات ابزار و خطاهای ساختار در سایر مسیرها می‌توانند منتشر شوند. ترتیب منبع را پیش از محاسبهٔ بازده مرتب کنید. ستون‌های ارزش و قیمت سهام ریالی‌اند و تعداد، حجم و درصد هرکدام معنی مستقل دارند.
+
+## Market-watch migration
+
+On 2027-01-01, the new TSETMC website was the announced destination for users.
+The initial retirement date for the legacy website was 30 Azar 1405. TSETMC
+later extended access through 30 Dey 1405 (2027-01-20) and announced updates
+to the new watch, filters and settings. The extension concerns the website.
+The announcement gives no availability commitment for individual export or
+data URLs. [Initial announcement](https://www.tasnimnews.ir/fa/news/1405/08/18/3743860)
+· [Extension announcement](https://sena.ir/news/97729)
+· [SENA's published copy](https://t.me/sena_news/63035)
+
+The [new watch](https://www.tsetmc.com/MarketWatch), [legacy watch](https://old.tsetmc.com/Loader.aspx?ParTree=15131F),
+legacy `tsev2/data/MarketWatchInit.aspx` and `MarketWatchPlus.aspx`, and
+legacy `tsev2/excel/MarketWatchPlus.aspx?d=0` on `old.tsetmc.com` returned
+HTTP 403 HTML without redirects from the audit connection. The historical
+Excel refresh link on `members.tsetmc.com` timed out. These results establish
+reachability from the audit connection only. Historical references describe
+a delimited initial snapshot and incremental feed, a direct XLSX URL used
+for Excel refresh, and an export with level-one bid and ask fields. The
+current browser export formats, any replacement Excel refresh URL and the
+visibility of the four reported columns remain unverified.
+[Legacy data paths](https://github.com/m-ahmadi/exref/blob/master/tse/urls.txt)
+· [Historical Excel usage](https://forum.exceliran.com/node/333972)
+· [Historical export field inventory](https://github.com/BabakEslami/tse-market-data/blob/main/ENDPOINTS.md)
+
+### Public JSON and financial fields
+
+The public website data host `cdn.tsetmc.com` returned HTTP 200 JSON for
+`/api/ClosingPrice/GetMarketWatch` with `market=0`, an empty
+`industrialGroup`, indexed `paperTypes[0]` through `paperTypes[8]` set to
+1 through 9, `showTraded=false`, `withBestLimits=true`, `hEven=0` and
+`RefID=0`. TSETMC labels those selectors as shares, IFB Base Market,
+housing facilities, rights, debt, options, futures, investment funds and
+commodity exchange. The snapshot contained 4,352 distinct `insCode` values
+spanning six market-flow codes and 28 instrument-type codes. Of those
+rows, 2,527 reported a positive transaction count. All rows had between
+one and five book levels and 3,976 carried five. A book row can carry zero
+depth. An earlier legacy workbook observation included equities, funds,
+options and debt. A simultaneous legacy sample was unavailable, so the
+audit could not measure instrument-by-instrument or export parity.
+[Official paper-type reference](https://cdn.tsetmc.com/api/StaticData/GetStaticData)
+· [Query and schema reference](https://github.com/5j9/tsetmc/blob/main/tsetmc/market_watch.py)
+
+The JSON carries instrument identity (`insCode`, `insID`, symbol and name),
+classification (`flow`, `yVal`, `csv`), reference price, first and last trade
+prices, official closing price, session high and low, allowed price bands,
+and session transaction count, traded quantity and traded value in rials.
+The three activity totals appear as `ztt`, `qtj` and `qtc`, respectively.
+The snapshot also carries fields such as base volume, shares outstanding,
+EPS and P/E. Legacy responses and workbooks have different schemas. The
+historical workbook field inventory has names and symbols with no
+`insCode`, and one level of bid and ask data.
+
+The four reported columns belong to the best bid and ask in the legacy
+workbook. Quantity is measured in the instrument's order units, such as
+shares or contracts. Counts are outstanding displayed orders at that
+price level. Completed trade quantities, transaction counts and client
+counts describe executed activity.
+
+| Legacy column | Meaning at level 1 | Bulk watch `blDs` (`n=1`) | `/api/BestLimits/{insCode}` (`number=1`) |
+| --- | --- | --- | --- |
+| تعداد خرید | Number of bid orders at the highest displayed bid price | `zmd` | `zOrdMeDem` |
+| حجم خرید | Total outstanding units at that bid price | `qmd` | `qTitMeDem` |
+| حجم فروش | Total outstanding units at the lowest displayed ask price | `qmo` | `qTitMeOf` |
+| تعداد فروش | Number of ask orders at that ask price | `zmo` | `zOrdMeOf` |
+
+All four fields and both prices matched across the two public JSON routes
+for instrument `35425587644337450`. The per-instrument response had five
+levels and no date or clock field. In the bulk watch, `hEven` varied by
+instrument and every `dEven` was zero. The separate instrument quote
+(`ClosingPrice/GetClosingPriceInfo`) reported `dEven=20261230` and
+`hEven=182340` for the sample. An HTTP receipt time dates the response.
+A source quote time applies to its own record. A single snapshot provides
+no estimate of update latency during trading.
+[TSETMC's order-book field definitions](https://api.tsetmc.com/docs/BestLimitAllIns.html)
+
+Client-type counts and quantities come from separate endpoints. Public
+`ClientType/GetClientType/{insCode}/1/0` returned the individual and legal
+client breakdown for the sample. One `ClientType/GetClientTypeAll` reply
+provided 2,525 rows and a later request returned HTTP 502. The dated
+`ClientType/GetClientTypeHistory/{insCode}/{date}` returned client counts,
+volumes and values for two sampled trading dates. The legacy watch also
+had a separate `ClientTypeAll.aspx` feed. The public bulk client-type rows
+carry instrument codes and omit a session date, so joining by code alone
+cannot establish matching sessions or full coverage.
+[Legacy client-type feed](https://github.com/5j9/tsetmc/blob/main/tsetmc/market_watch.py)
+· [TSETMC's client-type field definitions](https://api.tsetmc.com/docs/ClientTypeAll.html)
+
+### Fima impact
+
+| Fima functions | Active data source and audit result |
+| --- | --- |
+| `download_market_watch`, `download_chain_contracts`, `download_all_underlying_assets` | `Instrument/GetInstrumentOptionMarketWatch/{0,1,2}` supplies the dedicated options board. Live tests passed for All, TSE, IFB and the sampled option chain. The options API exposes best bid/ask prices and volumes. Its transaction count is an executed trade count. |
+| `calculate_contract_metrics`, `calculate_expiration_payoff` | Work with caller-supplied data or parameters. Contract metrics can consume an options watch supplied by the caller. |
+| `ticker_info`, `download_historical_data`, `get_implied_volatility`, `get_greeks`, `black_scholes_merton` | Use instrument search, instrument and quote details or daily prices when fetching input data. The model helpers can take supplied data. |
+| `get_tickers`, `get_index_companies` | Selected index constituents via `GetIndexCompany`. Optional ticker details use a separate Codal publisher lookup. A live `get_tickers()` call returned 658 constituents across TSE and IFB. |
+| `get_ticker_historical_data`, `get_historical_tickers`, `adjust_historical_prices`, `get_ticker_historical_market_caps`, `get_ticker_historical_shareholders` | Daily prices, historical market and index sessions, dated share counts and dated shareholder records. Adjustment works on supplied price data. |
+| `get_ticker_historical_trades_client_type` | Daily prices select sessions and `GetClientTypeHistory` provides executed client-type aggregates. Two dated Fima calls succeeded, one after an initial failed request for that date. |
+| `get_ticker_intraday_trades` | `GetInstrumentSearch` resolves names when needed and `Trade/GetTrade` supplies individual executions. Two initial live cases failed with a JSON decode error and a read timeout. On follow-up, فملی returned 77,418 trade rows and شستا returned HTTP 502 HTML. |
+| `get_indexes_status`, `get_index_historical_data`, `get_index_last_intraday_data` | Dedicated TSETMC index APIs. The live index-status check passed. |
+| `get_share_changes`, `get_price_adjustments`, `get_supervision_lists` | Dedicated share-change, adjustment and supervision APIs. |
+| `get_tsetmc_funds`, `get_tsetmc_fund_details`, `get_tsetmc_fund_types` | Dedicated fund-group and fund-detail routes, plus a local selector table. A fixed-income fund-group call passed. |
+
+Fima has no active calls to the legacy general watch or its workbook
+export. The legacy URL in the instrument lookup is commented out. The
+related market-map helper has no active caller. The separate feeds above
+provide no evidence of a migration-related Fima regression, and the
+general watch's observed data do not justify replacing those feeds. The
+legacy site's announced retirement makes its exports unsuitable as a new
+dependency even if individual URLs continue to work.
+
+TSETMC also documents a separate REST service at `api.tsetmc.com`, with
+order-book and client-type data. Its data endpoints require issued
+credentials and a bearer token. Public access to website data carries no
+established redistribution permission. The audit records schemas and
+aggregate observations without bundling provider data.
+[TSETMC REST authentication documentation](https://api.tsetmc.com/docs/Authentication.html)
 
 ## Historical retrieval diagnostics
 

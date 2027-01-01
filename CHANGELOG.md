@@ -6,6 +6,8 @@
   IME commodity options board. It reports individual calls and puts, contract
   terms, session trades, open interest, three order levels and source timestamps.
   [Commodity options market watch](docs/ime.md#commodity-options-market-watch)
+- Document TSETMC's market-watch migration, the verified bid and ask fields,
+  and the data sources used by Fima. [TSETMC market-watch audit](docs/tsetmc.md#market-watch-migration)
 
 ## 1.8.0 (2026-12-27)
 
